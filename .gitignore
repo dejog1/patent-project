@@ -1,0 +1,4 @@
+patent-backend/.venv/
+patent-backend/__pycache__/
+patent-frontend/node_modules/
+patent-frontend/dist/
