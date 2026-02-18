@@ -1,4 +1,10 @@
+# Backend
 patent-backend/.venv/
 patent-backend/__pycache__/
+patent-backend/.env
+patent-backend/*.py[cod]
+
+# Frontend
 patent-frontend/node_modules/
 patent-frontend/dist/
+patent-frontend/.env
