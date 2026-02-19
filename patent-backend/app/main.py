@@ -1,7 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import os
+from dotenv import load_dotenv  # new
 
 from app.api import routes_query, routes_patent
+
+load_dotenv()
 
 app = FastAPI(title="Patent Similarity Backend", version="0.1.0")
 
