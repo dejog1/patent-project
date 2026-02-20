@@ -9,8 +9,57 @@ from app.models.query import SearchQuery
 from app.models.patent import Patent
 from app.services.similarity_service import rank_candidates
 from app.services.patent_repository import get_all_patents
+from app.models.patent import Patent
+
+
+from app.services.query_services import run_similarity_search
 
 router = APIRouter()
+
+@router.post("/query", response_model=QueryResponse)
+async def run_query(request: QueryRequest, db: Session = Depends(get_db)):
+    ranked = run_similarity_search(db, description=request.description)
+
+    results: list[PatentResult] = []
+    for item in ranked:
+        patent = db.query(Patent).get(item["patent_id"])
+        if not patent:
+            continue
+
+        results.append(
+            PatentResult(
+                patent_id=str(patent.id),
+                publication_number=patent.publication_number,
+                title=patent.title,
+                assignee=patent.assignee,
+                jurisdiction=patent.jurisdiction,
+                publication_date=(
+                    patent.publication_date.isoformat()
+                    if patent.publication_date
+                    else None
+                ),
+                legal_status=(
+                    patent.legal_status.value if patent.legal_status else "UNKNOWN"
+                ),
+                similarity_score=item["similarity_score"],
+                similarity_label=item["similarity_label"],
+                explanation="(TODO) Explanation will be generated later.",
+            )
+        )
+
+    summary = QuerySummary(
+        num_candidates=len(ranked),
+        num_above_threshold=len(results),
+        similarity_threshold_used=0.50,
+        note="No legal conclusions – technical similarity only.",
+    )
+
+    return QueryResponse(
+        query_id="demo",  # kasnije ćemo logirati u tablicu SearchQuery
+        summary=summary,
+        results=results,
+    )
+
 
 # Fallback in-memory dummy "patents"
 DUMMY_PATENTS = [
