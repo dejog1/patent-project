@@ -32,6 +32,7 @@ def run_similarity_search(
         pairs.append((p.id, emb))
 
     # 4. rangiranje
-    ranked = rank_patents_by_similarity(query_emb, pairs, min_score=min_score)
+    ranked = rank_patents_by_similarity(query_emb, pairs, min_score=0.0)
+
 
     return ranked
