@@ -1,5 +1,12 @@
 import os, httpx, json
 
+import os, httpx, json
+from dotenv import load_dotenv  # <--- NOVO
+
+load_dotenv()  # <--- NOVO
+
+
+
 key = os.getenv("USPTO_API_KEY")
 print("KEY:", key)
 
