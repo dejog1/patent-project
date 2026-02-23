@@ -3,6 +3,10 @@ from typing import List, Dict, Any
 
 import httpx
 
+from dotenv import load_dotenv
+load_dotenv()
+
+
 PATENTSEARCH_URL = "https://search.patentsview.org/api/v1/patent/"
 
 
@@ -50,5 +54,15 @@ def search_automotive_connectors_us(max_results: int = 10) -> List[Dict[str, Any
             }
         )
 
+
+
     return results
 
+def main():
+    res = search_automotive_connectors_us(max_results=3)
+    print("Fetched:", len(res))
+    if res:
+        print("First:", res[0])
+
+if __name__ == "__main__":
+    main()
