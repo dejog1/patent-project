@@ -1,93 +1,189 @@
-# patent-project
+# 🔍 Patent Search - Data Connectivity
 
+Aplikacija za pretragu USPTO baze patenata za ideje iz područja data connectivity.
 
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Arhitektura
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/dejog1/patent-project.git
-git branch -M main
-git push -uf origin main
+patent-project/
+├── patent-backend/          # FastAPI + PostgreSQL + USPTO + Claude AI
+│   ├── app/
+│   │   ├── main.py          # FastAPI app, CORS, routeri
+│   │   ├── api/
+│   │   │   ├── search.py    # POST /api/search/ - glavna ruta
+│   │   │   └── patents.py   # GET /api/patents/ - CRUD
+│   │   ├── db/
+│   │   │   └── session.py   # SQLAlchemy engine + SessionLocal
+│   │   ├── models/
+│   │   │   └── patent.py    # Patent + SearchQuery SQLAlchemy modeli
+│   │   ├── schemas/
+│   │   │   └── patent.py    # Pydantic sheme (request/response)
+│   │   ├── services/
+│   │   │   ├── search_service.py  # Orchestrator: USPTO + AI
+│   │   │   └── ai_service.py      # Claude AI: keywords + similarity
+│   │   └── integrations/
+│   │       └── uspto_client.py    # PatentsView API klijent
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   └── .env.example
+│
+├── patent-frontend/         # React + TypeScript + Tailwind
+│   ├── src/
+│   │   ├── App.tsx
+│   │   ├── components/
+│   │   │   ├── SearchForm.tsx     # Unos opisa ideje
+│   │   │   └── SearchResults.tsx  # Prikaz sličnih patenata
+│   │   └── types/
+│   │       └── patent.ts          # TypeScript tipovi
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── Dockerfile
+│
+├── docker-compose.yml
+└── .env.example
 ```
 
-## Integrate with your tools
+## Tok pretrage
 
-* [Set up project integrations](https://gitlab.com/dejog1/patent-project/-/settings/integrations)
+```
+Korisnik upiše opis ideje
+        ↓
+[Korak 1] Claude AI ekstrahira ključne pojmove + CPC klase
+        ↓
+[Korak 2] USPTO PatentsView API - pretraga baze patenata
+          - Full-text pretraga naslova i apstrakta
+          - Pretraga po CPC klasifikacijama
+        ↓
+[Korak 3] Claude AI analizira sličnost (0-100%) za svaki patent
+          - Razina: VISOKA (≥70%) / SREDNJA (40-69%) / NISKA (<40%)
+          - Objašnjenje sličnosti
+          - Preklapajuće karakteristike i razlike
+        ↓
+Frontend prikazuje rezultate grupirane po razini sličnosti
+        ↓
+Korisnik ocjenjuje je li pretraga bila dobra → nova pretraga po potrebi
+```
 
-## Collaborate with your team
+---
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Pokretanje (preporučeno: Docker)
 
-## Test and Deploy
+### Preduvjeti
+- Docker + Docker Compose
+- USPTO API key: https://developer.uspto.gov/ *(besplatno)*
+- Anthropic API key: https://console.anthropic.com/
 
-Use the built-in continuous integration in GitLab.
+### 1. Kloniraj / raspakuj projekt
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+```bash
+cd patent-project
+```
 
-***
+### 2. Postavi API ključeve
 
-# Editing this README
+```bash
+cp .env.example .env
+# Uredi .env i unesi svoje API ključeve
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### 3. Pokretanje
 
-## Suggestions for a good README
+```bash
+docker-compose up --build
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### 4. Otvori u browseru
 
-## Name
-Choose a self-explaining name for your project.
+- **Frontend**: http://localhost:3000
+- **Backend API docs**: http://localhost:8000/docs
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+---
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Pokretanje bez Dockera (lokalno)
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### Backend
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```bash
+cd patent-backend
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+# Instaliraj Python ovisnosti
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # Linux/Mac
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+pip install -r requirements.txt
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+# Postavi env varijable
+cp .env.example .env
+# Uredi .env s tvojim API ključevima i DATABASE_URL
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+# Pokreni PostgreSQL lokalno (ili koristi Docker samo za DB)
+docker run -d --name patents-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=patents_db -p 5432:5432 postgres:16
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+# Pokrni backend
+uvicorn app.main:app --reload --port 8000
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+### Frontend
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```bash
+cd patent-frontend
 
-## License
-For open source projects, say how it is licensed.
+npm install
+npm run dev
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+---
+
+## API Endpoints
+
+### `POST /api/search/`
+Glavna ruta - pretraga patenata.
+
+**Request:**
+```json
+{
+  "description": "Bežični konektor za IoT uređaje s ugrađenom enkripcijom"
+}
+```
+
+**Response:**
+```json
+{
+  "description": "...",
+  "keywords": ["IoT connector", "wireless data", "encryption", "..."],
+  "cpc_classes": ["H04L", "H04W"],
+  "search_summary": "Tražimo patente za...",
+  "total_found": 28,
+  "has_high_similarity": false,
+  "message": "Pronađeni su djelomično slični patenti...",
+  "similar_patents": [
+    {
+      "patent_number": "US10892911B2",
+      "title": "Secure IoT data connector",
+      "similarity_percent": 72,
+      "similarity_level": "VISOKA",
+      "explanation": "Patent opisuje...",
+      "overlapping_features": ["enkripcija", "bežični prijenos"],
+      "differences": ["nema IoT fokus"],
+      "uspto_link": "https://patents.google.com/patent/US10892911B2"
+    }
+  ]
+}
+```
+
+### `GET /api/patents/`
+Lista patenata u lokalnoj PostgreSQL bazi (cache).
+
+### `GET /api/patents/{publication_number}`
+Jedan patent po broju.
+
+### `GET /health`
+Health check.
+
+---
+
+## Napomena
+
+Ova aplikacija je informativna i ne predstavlja pravno mišljenje.
+Za preciznu procjenu patentabilnosti konzultiraj ovlaštenog patent odvjetnika.

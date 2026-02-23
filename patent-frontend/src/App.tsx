@@ -1,107 +1,68 @@
-import { useState } from "react";
-import { api } from "./api/client";
+import { useState } from 'react'
+import SearchForm from './components/SearchForm'
+import SearchResults from './components/SearchResults'
+import type { SearchResponse } from './types/patent'
 
-function App() {
-  const [description, setDescription] = useState("");
-  const [result, setResult] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+export default function App() {
+  const [results, setResults] = useState<SearchResponse | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const submit = async () => {
-    if (!description.trim()) return;
-    setLoading(true);
+  const handleSearch = async (description: string) => {
+    setLoading(true)
+    setError(null)
+    setResults(null)
+
     try {
-      const res = await api.post("/query", { description });
-      setResult(res.data);
-    } catch (err) {
-      console.error(err);
-      alert(
-        "Došlo je do greške pri pozivu backend API-ja (http://localhost:8000/api/query).",
-      );
+      const resp = await fetch('http://localhost:8000/api/search/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description }),
+      })
+
+      if (!resp.ok) {
+        const err = await resp.json()
+        throw new Error(err.detail || 'Greška na serveru')
+      }
+
+      const data: SearchResponse = await resp.json()
+      setResults(data)
+    } catch (e: any) {
+      setError(e.message || 'Neočekivana greška. Provjeri da li je backend pokrenut.')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
+
+  const handleReset = () => {
+    setResults(null)
+    setError(null)
+  }
 
   return (
-    <div style={{ padding: 24, fontFamily: "sans-serif" }}>
-      <h1>AI Patent Similarity – Automotive Connectivity</h1>
-
-      <textarea
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        rows={6}
-        cols={80}
-        placeholder="Describe your connector or in-vehicle data connectivity solution..."
-      />
-      <br />
-      <button onClick={submit} disabled={loading}>
-        {loading ? "Searching..." : "Search similar patents (demo)"}
-      </button>
-
-      <p style={{ color: "red", marginTop: 16, maxWidth: 650 }}>
-        This tool is an academic prototype only. It does not provide legal
-        advice or a freedom-to-operate opinion.
-      </p>
-
-      {result && (
-        <div style={{ marginTop: 24 }}>
-          <h2>Results</h2>
-          <p>
-            Query ID: <code>{result.query_id}</code>
-          </p>
-          <p>
-            Candidates: {result.summary.num_candidates} | Above threshold (
-            {result.summary.similarity_threshold_used}):{" "}
-            {result.summary.num_above_threshold}
-          </p>
-          <p style={{ fontStyle: "italic", maxWidth: 700 }}>
-            {result.summary.note}
-          </p>
-
-          <div
-            style={{
-              marginTop: 16,
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-            }}
-          >
-            {result.results.map((patent: any) => (
-              <div
-                key={patent.patent_id}
-                style={{
-                  border: "1px solid #ddd",
-                  borderRadius: 8,
-                  padding: 12,
-                  maxWidth: 800,
-                }}
-              >
-                <h3 style={{ marginTop: 0 }}>
-                  {patent.title}{" "}
-                  <span style={{ fontSize: 12, color: "#666" }}>
-                    ({patent.publication_number})
-                  </span>
-                </h3>
-                <p style={{ margin: 0 }}>
-                  <strong>Assignee:</strong> {patent.assignee || "Unknown"} |{" "}
-                  <strong>Jurisdiction:</strong>{" "}
-                  {patent.jurisdiction || "Unknown"}
-                </p>
-                <p style={{ margin: "4px 0" }}>
-                  <strong>Status:</strong> {patent.legal_status || "UNKNOWN"}
-                </p>
-                <p style={{ margin: "4px 0" }}>
-                  <strong>Similarity:</strong> {patent.similarity_label} (
-                  {patent.similarity_score.toFixed(2)})
-                </p>
-                <p style={{ margin: "4px 0" }}>{patent.explanation}</p>
-              </div>
-            ))}
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200 shadow-sm">
+        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center gap-3">
+          <span className="text-2xl">🔍</span>
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">Patent Search</h1>
+            <p className="text-xs text-gray-500">Data Connectivity · USPTO baza</p>
           </div>
         </div>
-      )}
-    </div>
-  );
-}
+      </header>
 
-export default App;
+      <main className="max-w-5xl mx-auto px-6 py-8">
+        {!results ? (
+          <SearchForm onSearch={handleSearch} loading={loading} error={error} />
+        ) : (
+          <SearchResults results={results} onNewSearch={handleReset} />
+        )}
+      </main>
+
+      <footer className="text-center text-xs text-gray-400 py-6">
+        ⚠️ Rezultati su informativni i ne predstavljaju pravno mišljenje. Konzultiraj patent odvjetnika.
+      </footer>
+    </div>
+  )
+}

@@ -1,138 +1,128 @@
 import os
-import argparse
-from typing import List, Dict, Any, Optional
-
+import time
 import httpx
+from typing import List, Dict, Any
 from dotenv import load_dotenv
 
 load_dotenv()
 
-PATENTSEARCH_URL = "https://search.patentsview.org/api/v1/patent/"
+PATENTSVIEW_URL = "https://search.patentsview.org/api/v1/patent/"
+
+# Točna imena polja prema Swagger dokumentaciji
+FIELDS = [
+    "patent_id",
+    "patent_number",
+    "patent_title",
+    "patent_date",
+    "patent_abstract",
+    "assignees.assignee_organization",
+    "inventors.inventor_name_first",
+    "inventors.inventor_name_last",
+]
 
 
 def get_uspto_client() -> httpx.Client:
-    """
-    Vrati httpx klijenta s ispravnim headerima za PatentSearch.
-    """
-    uspto_api_key = os.getenv("USPTO_API_KEY")
-    if not uspto_api_key:
-        raise RuntimeError("USPTO_API_KEY must be set in environment or .env")
-
-    headers = {
-        "X-Api-Key": uspto_api_key,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    return httpx.Client(headers=headers, timeout=30.0)
+    api_key = os.getenv("USPTO_API_KEY")
+    if not api_key:
+        raise RuntimeError("USPTO_API_KEY nije postavljen u .env datoteci!")
+    return httpx.Client(
+        headers={
+            "X-Api-Key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        timeout=60.0
+    )
 
 
-def search_automotive_connectors_us(max_results: int = 10) -> List[Dict[str, Any]]:
-    """
-    Minimalni demo fetch: year >= 2020, vraća patent_id + patent_title.
-    """
-    body = {
-        "q": {"_gte": {"patent_year": 2020}},
-        "f": ["patent_id", "patent_title"],
-        "o": {"per_page": max_results, "page": 1},
-    }
-
-    with get_uspto_client() as client:
-        resp = client.post(PATENTSEARCH_URL, json=body)
+def _post(client: httpx.Client, payload: dict) -> List[Dict[str, Any]]:
+    try:
+        resp = client.post(PATENTSVIEW_URL, json=payload)
+        reason = resp.headers.get("x-status-reason", "")
+        reason_code = resp.headers.get("x-status-reason-code", "")
+        if resp.status_code in (400, 422):
+            print(f"USPTO 400 | reason: {reason} | code: {reason_code} | body: {resp.text[:200]}")
+            return []
         resp.raise_for_status()
         data = resp.json()
+        patents = data.get("patents") or []
+        print(f"USPTO OK: {len(patents)} patenata")
+        return patents
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 401:
+            raise RuntimeError("USPTO API Key je neispravan!")
+        print(f"USPTO HTTP error: {e.response.status_code}")
+        return []
+    except Exception as e:
+        print(f"USPTO error: {e}")
+        return []
 
-    patents = data.get("patents", [])
-    results: List[Dict[str, Any]] = []
 
-    for p in patents:
-        results.append(
-            {
-                "publication_number": p.get("patent_id"),  # OK za sada
-                "title": p.get("patent_title"),
-                "abstract": "",
-                "assignee": None,
-                "jurisdiction": "US",
-                "publication_date": None,
+def search_by_keywords(keywords: List[str], max_results: int = 25) -> List[Dict[str, Any]]:
+    results = []
+    client = get_uspto_client()
+
+    try:
+        # Pretraga po naslovu - jedan keyword po zahtjevu
+        for kw in keywords[:4]:
+            payload = {
+                "q": {"_text_any": {"patent_title": kw}},
+                "f": FIELDS,
+                "o": {"size": 8, "exclude_withdrawn": True},
             }
-        )
+            found = _post(client, payload)
+            results.extend(found)
+            time.sleep(0.3)
+
+        # Fallback: pretraga apstrakta
+        if not results:
+            for kw in keywords[:3]:
+                payload = {
+                    "q": {"_text_any": {"patent_abstract": kw}},
+                    "f": FIELDS,
+                    "o": {"size": 8, "exclude_withdrawn": True},
+                }
+                found = _post(client, payload)
+                results.extend(found)
+                time.sleep(0.3)
+
+    finally:
+        client.close()
 
     return results
 
 
-def seed_uspto_demo_to_db(max_results: int = 100) -> Dict[str, int]:
-    """
-    Povuci USPTO demo patente i spremi u DB (dedupe po publication_number).
-    """
-    from app.db.session import SessionLocal
-    from app.models.patent import Patent
-
-    rows = search_automotive_connectors_us(max_results=max_results)
-
-    db = SessionLocal()
+def search_by_cpc(cpc_prefix: str, max_results: int = 10) -> List[Dict[str, Any]]:
+    client = get_uspto_client()
     try:
-        imported = 0
-        skipped_existing = 0
-        skipped_invalid = 0
-
-        for r in rows:
-            pubno = r.get("publication_number")
-            title = r.get("title")
-
-            if not pubno or not title:
-                skipped_invalid += 1
-                continue
-
-            pubno_str = str(pubno)
-
-            exists = db.query(Patent).filter_by(publication_number=pubno_str).first()
-            if exists:
-                skipped_existing += 1
-                continue
-
-            patent = Patent(
-                publication_number=pubno_str,
-                title=title,
-                abstract=r.get("abstract") or "",
-                assignee=r.get("assignee"),
-                jurisdiction=r.get("jurisdiction") or "US",
-                publication_date=None,          # nemamo u minimalnom fetchu
-                source="USPTO",
-                raw_source_id=pubno_str,        # original id iz API-ja
-            )
-            db.add(patent)
-            imported += 1
-
-        db.commit()
-        return {
-            "fetched": len(rows),
-            "imported": imported,
-            "skipped_existing": skipped_existing,
-            "skipped_invalid": skipped_invalid,
+        payload = {
+            "q": {"_begins": {"cpc_at_issue.cpc_group_id": cpc_prefix}},
+            "f": FIELDS,
+            "o": {"size": max_results, "exclude_withdrawn": True},
         }
-    except Exception:
-        db.rollback()
-        raise
+        return _post(client, payload)
     finally:
-        db.close()
+        client.close()
 
 
-def main(argv: Optional[List[str]] = None) -> None:
-    parser = argparse.ArgumentParser(description="USPTO PatentSearch demo client")
-    parser.add_argument("--max-results", type=int, default=100)
-    parser.add_argument("--seed", action="store_true", help="Seed fetched patents into DB")
-    parser.add_argument("--print-first", action="store_true", help="Print first fetched record")
-    args = parser.parse_args(argv)
+def normalize_patent(raw: Dict[str, Any]) -> Dict[str, Any]:
+    assignees = raw.get("assignees", []) or []
+    assignee = assignees[0].get("assignee_organization", "") if assignees else ""
 
-    if args.seed:
-        stats = seed_uspto_demo_to_db(max_results=args.max_results)
-        print("Seed stats:", stats)
-        return
+    inventors = raw.get("inventors", []) or []
+    inventor_names = []
+    for inv in inventors:
+        first = inv.get("inventor_name_first", "") or ""
+        last = inv.get("inventor_name_last", "") or ""
+        name = f"{first} {last}".strip()
+        if name:
+            inventor_names.append(name)
 
-    res = search_automotive_connectors_us(max_results=args.max_results)
-    print("Fetched:", len(res))
-    if args.print_first and res:
-        print("First:", res[0])
-
-
-if __name__ == "__main__":
-    main()
+    return {
+        "patent_number": raw.get("patent_number", ""),
+        "patent_title": raw.get("patent_title", ""),
+        "patent_abstract": raw.get("patent_abstract", ""),
+        "assignee_organization": assignee,
+        "patent_date": raw.get("patent_date"),
+        "inventors": ", ".join(inventor_names) if inventor_names else None,
+    }
