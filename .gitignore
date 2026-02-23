@@ -8,3 +8,4 @@ patent-backend/*.py[cod]
 patent-frontend/node_modules/
 patent-frontend/dist/
 patent-frontend/.env
+.env
