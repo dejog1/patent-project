@@ -1,31 +1,31 @@
-import { useState } from 'react'
+import { useState } from "react";
 
 interface Props {
-  onSearch: (description: string) => void
-  loading: boolean
-  error: string | null
+  onSearch: (description: string) => void;
+  loading: boolean;
+  error: string | null;
 }
 
 const EXAMPLES = [
-  'Bežični konektor za prijenos podataka između IoT senzora i cloud platforme s ugrađenom enkripcijom',
-  'Optički konektor za industrijska sučelja s podrškom za visoke brzine prijenosa i otpornost na smetnje',
-  'Modularni data konektor za automobilske mreže koji podržava CAN, LIN i Ethernet protokole',
-]
+  "Bežični konektor za prijenos podataka između IoT senzora i cloud platforme s ugrađenom enkripcijom",
+  "Optički konektor za industrijska sučelja s podrškom za visoke brzine prijenosa i otpornost na smetnje",
+  "Modularni data konektor za automobilske mreže koji podržava CAN, LIN i Ethernet protokole",
+];
 
 export default function SearchForm({ onSearch, loading, error }: Props) {
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState("");
 
   const handleSubmit = () => {
     if (description.trim().length >= 10) {
-      onSearch(description.trim())
+      onSearch(description.trim());
     }
-  }
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      handleSubmit()
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      handleSubmit();
     }
-  }
+  };
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -52,12 +52,14 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
           rows={5}
           placeholder="Npr: Konektor koji omogućuje bežični prijenos podataka visokom brzinom između industrijskih robota, s podrškom za OPC-UA protokol i ugrađenim šifriranjem..."
           value={description}
-          onChange={e => setDescription(e.target.value)}
+          onChange={(e) => setDescription(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={loading}
         />
         <div className="flex items-center justify-between mt-2 mb-4">
-          <span className="text-xs text-gray-400">{description.length} znakova (min. 10)</span>
+          <span className="text-xs text-gray-400">
+            {description.length} znakova (min. 10)
+          </span>
           <span className="text-xs text-gray-400">Ctrl+Enter za pretragu</span>
         </div>
 
@@ -74,9 +76,24 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
         >
           {loading ? (
             <>
-              <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+              <svg
+                className="animate-spin h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v8H4z"
+                />
               </svg>
               Pretražujem USPTO i analiziram s AI...
             </>
@@ -89,11 +106,20 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
       {/* Loading steps */}
       {loading && (
         <div className="mt-4 bg-blue-50 border border-blue-100 rounded-xl p-4">
-          <p className="text-sm font-medium text-blue-800 mb-2">Tijek pretrage:</p>
+          <p className="text-sm font-medium text-blue-800 mb-2">
+            Tijek pretrage:
+          </p>
           <div className="space-y-1 text-sm text-blue-700">
-            <div>⏳ Korak 1/3 — Claude AI analizira tvoj opis i ekstrahira ključne pojmove...</div>
-            <div>⏳ Korak 2/3 — Pretraga USPTO PatentsView baze patenata...</div>
-            <div>⏳ Korak 3/3 — Claude AI analizira sličnost pronađenih patenata...</div>
+            <div>
+              ⏳ Korak 1/3 — Claude AI analizira tvoj opis i ekstrahira ključne
+              pojmove...
+            </div>
+            <div>
+              ⏳ Korak 2/3 — Pretraga USPTO PatentsView baze patenata...
+            </div>
+            <div>
+              ⏳ Korak 3/3 — Claude AI analizira sličnost pronađenih patenata...
+            </div>
           </div>
         </div>
       )}
@@ -101,7 +127,9 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
       {/* Examples */}
       {!loading && (
         <div className="mt-6">
-          <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">Primjeri opisa</p>
+          <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">
+            Primjeri opisa
+          </p>
           <div className="space-y-2">
             {EXAMPLES.map((ex, i) => (
               <button
@@ -116,5 +144,5 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
         </div>
       )}
     </div>
-  )
+  );
 }

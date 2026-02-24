@@ -39,7 +39,7 @@ Vrati SAMO JSON (bez ikakvih komentara ili markdown blokova):
 Fokusiraj se na data connectivity, konektore, protokole, sučelja, prijenos podataka."""
 
     msg = client.messages.create(
-        model="claude-opus-4-6",
+        model="claude-haiku-4-5-20251001",
         max_tokens=1024,
         messages=[{"role": "user", "content": prompt}]
     )
@@ -78,13 +78,15 @@ def analyze_similarity(description: str, patents: List[Dict[str, Any]]) -> List[
     client = _get_client()
 
     patents_for_ai = []
-    for p in patents[:15]:
+    for i, p in enumerate(patents[:15]):
+        assignees = p.get("assignees", []) or []
+        assignee = assignees[0].get("assignee_organization", "N/A") if assignees else "N/A"
         patents_for_ai.append({
-            "broj": p.get("patent_number", "N/A"),
+            "index": i,
             "naslov": (p.get("patent_title", "") or "")[:150],
             "abstrakt": (p.get("patent_abstract", "") or "")[:500],
             "datum": p.get("patent_date", ""),
-            "vlasnik": p.get("assignee_organization", "N/A")
+            "vlasnik": assignee
         })
 
     prompt = f"""Analiziraj sličnost između korisnikove ideje i pronađenih patenata iz USPTO baze.
@@ -97,24 +99,24 @@ PRONAĐENI PATENTI:
 
 Za svaki patent ocijeni sličnost i objasni razloge.
 
-Vrati SAMO JSON listu (bez komentara):
+Vrati SAMO JSON listu (bez komentara). Koristi tocno isti "index" broj kao u listi iznad:
 [
   {{
-    "patent_broj": "US...",
+    "index": 0,
     "similarity_percent": 85,
     "similarity_level": "VISOKA",
-    "explanation": "Objašnjenje sličnosti (2-3 rečenice na hrvatskom)",
-    "overlapping_features": ["preklapajuća karakteristika 1", "karakteristika 2"],
+    "explanation": "Objasnjenje slicnosti (2-3 recenice na hrvatskom)",
+    "overlapping_features": ["preklapajuca karakteristika 1", "karakteristika 2"],
     "differences": ["razlika 1", "razlika 2"]
   }}
 ]
 
 Razine: VISOKA (>= 70%), SREDNJA (40-69%), NISKA (< 40%)
-Uključi samo patente s >= 30% sličnosti.
-Sortiraj od najveće prema najmanjoj sličnosti."""
+Ukljuci samo patente s >= 30% slicnosti.
+Sortiraj od najvece prema najmanjoj slicnosti."""
 
     msg = client.messages.create(
-        model="claude-opus-4-6",
+        model="claude-haiku-4-5-20251001",
         max_tokens=4096,
         messages=[{"role": "user", "content": prompt}]
     )
@@ -135,12 +137,14 @@ Sortiraj od najveće prema najmanjoj sličnosti."""
     except json.JSONDecodeError:
         return []
 
-    # Spoji s originalnim podacima
-    patent_map = {p.get("patent_number"): p for p in patents}
+    # Spoji s originalnim podacima po indexu
     enriched = []
     for r in results:
-        num = r.get("patent_broj", "")
-        original = patent_map.get(num, {})
+        idx = r.get("index", -1)
+        if isinstance(idx, int) and 0 <= idx < len(patents):
+            original = patents[idx]
+        else:
+            original = {}
         r["original"] = original
         enriched.append(r)
 

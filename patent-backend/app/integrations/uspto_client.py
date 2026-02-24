@@ -8,10 +8,8 @@ load_dotenv()
 
 PATENTSVIEW_URL = "https://search.patentsview.org/api/v1/patent/"
 
-# Točna imena polja prema Swagger dokumentaciji
 FIELDS = [
     "patent_id",
-    "patent_number",
     "patent_title",
     "patent_date",
     "patent_abstract",
@@ -39,9 +37,8 @@ def _post(client: httpx.Client, payload: dict) -> List[Dict[str, Any]]:
     try:
         resp = client.post(PATENTSVIEW_URL, json=payload)
         reason = resp.headers.get("x-status-reason", "")
-        reason_code = resp.headers.get("x-status-reason-code", "")
         if resp.status_code in (400, 422):
-            print(f"USPTO 400 | reason: {reason} | code: {reason_code} | body: {resp.text[:200]}")
+            print(f"USPTO 400 | reason: {reason} | body: {resp.text[:200]}")
             return []
         resp.raise_for_status()
         data = resp.json()
@@ -61,9 +58,7 @@ def _post(client: httpx.Client, payload: dict) -> List[Dict[str, Any]]:
 def search_by_keywords(keywords: List[str], max_results: int = 25) -> List[Dict[str, Any]]:
     results = []
     client = get_uspto_client()
-
     try:
-        # Pretraga po naslovu - jedan keyword po zahtjevu
         for kw in keywords[:4]:
             payload = {
                 "q": {"_text_any": {"patent_title": kw}},
@@ -74,7 +69,6 @@ def search_by_keywords(keywords: List[str], max_results: int = 25) -> List[Dict[
             results.extend(found)
             time.sleep(0.3)
 
-        # Fallback: pretraga apstrakta
         if not results:
             for kw in keywords[:3]:
                 payload = {
@@ -85,10 +79,8 @@ def search_by_keywords(keywords: List[str], max_results: int = 25) -> List[Dict[
                 found = _post(client, payload)
                 results.extend(found)
                 time.sleep(0.3)
-
     finally:
         client.close()
-
     return results
 
 
@@ -119,7 +111,8 @@ def normalize_patent(raw: Dict[str, Any]) -> Dict[str, Any]:
             inventor_names.append(name)
 
     return {
-        "patent_number": raw.get("patent_number", ""),
+        # patent_id koristimo kao patent_number jer patent_number ne postoji kao field
+        "patent_number": raw.get("patent_id", ""),
         "patent_title": raw.get("patent_title", ""),
         "patent_abstract": raw.get("patent_abstract", ""),
         "assignee_organization": assignee,

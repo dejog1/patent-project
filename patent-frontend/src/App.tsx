@@ -1,43 +1,45 @@
-import { useState } from 'react'
-import SearchForm from './components/SearchForm'
-import SearchResults from './components/SearchResults'
-import type { SearchResponse } from './types/patent'
+import { useState } from "react";
+import SearchForm from "./components/SearchForm";
+import SearchResults from "./components/SearchResults";
+import type { SearchResponse } from "./types/patent";
 
 export default function App() {
-  const [results, setResults] = useState<SearchResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [results, setResults] = useState<SearchResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSearch = async (description: string) => {
-    setLoading(true)
-    setError(null)
-    setResults(null)
+    setLoading(true);
+    setError(null);
+    setResults(null);
 
     try {
-      const resp = await fetch('http://localhost:8000/api/search/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const resp = await fetch("http://localhost:8000/api/search/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ description }),
-      })
+      });
 
       if (!resp.ok) {
-        const err = await resp.json()
-        throw new Error(err.detail || 'Greška na serveru')
+        const err = await resp.json();
+        throw new Error(err.detail || "Greška na serveru");
       }
 
-      const data: SearchResponse = await resp.json()
-      setResults(data)
+      const data: SearchResponse = await resp.json();
+      setResults(data);
     } catch (e: any) {
-      setError(e.message || 'Neočekivana greška. Provjeri da li je backend pokrenut.')
+      setError(
+        e.message || "Neočekivana greška. Provjeri da li je backend pokrenut.",
+      );
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   const handleReset = () => {
-    setResults(null)
-    setError(null)
-  }
+    setResults(null);
+    setError(null);
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -47,7 +49,9 @@ export default function App() {
           <span className="text-2xl">🔍</span>
           <div>
             <h1 className="text-xl font-bold text-gray-900">Patent Search</h1>
-            <p className="text-xs text-gray-500">Data Connectivity · USPTO baza</p>
+            <p className="text-xs text-gray-500">
+              Data Connectivity · USPTO baza
+            </p>
           </div>
         </div>
       </header>
@@ -61,8 +65,9 @@ export default function App() {
       </main>
 
       <footer className="text-center text-xs text-gray-400 py-6">
-        ⚠️ Rezultati su informativni i ne predstavljaju pravno mišljenje. Konzultiraj patent odvjetnika.
+        ⚠️ Rezultati su informativni i ne predstavljaju pravno mišljenje.
+        Konzultiraj patent odvjetnika.
       </footer>
     </div>
-  )
+  );
 }
