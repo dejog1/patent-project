@@ -7,9 +7,9 @@ interface Props {
 }
 
 const EXAMPLES = [
-  "Bežični konektor za prijenos podataka između IoT senzora i cloud platforme s ugrađenom enkripcijom",
-  "Optički konektor za industrijska sučelja s podrškom za visoke brzine prijenosa i otpornost na smetnje",
-  "Modularni data konektor za automobilske mreže koji podržava CAN, LIN i Ethernet protokole",
+  "Wireless connector for high-speed data transfer between IoT sensors and cloud platform with built-in AES encryption",
+  "Optical connector for industrial interfaces supporting 10Gbps data transmission with electromagnetic interference resistance",
+  "Modular data connector for automotive networks supporting CAN, LIN and Ethernet protocols with hot-swap capability",
 ];
 
 export default function SearchForm({ onSearch, loading, error }: Props) {
@@ -29,28 +29,27 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
 
   return (
     <div className="max-w-2xl mx-auto">
-      {/* Hero */}
       <div className="text-center mb-10">
         <div className="text-5xl mb-4">⚡</div>
         <h2 className="text-3xl font-bold text-gray-900 mb-3">
-          Pretraži USPTO bazu patenata
+          Search the USPTO Patent Database
         </h2>
         <p className="text-gray-500 text-lg">
-          Opiši svoju ideju konektora za data connectivity.
+          Describe your data connectivity connector idea.
           <br />
-          AI će pretražiti bazu i analizirati je li slično već patentirano.
+          AI will search the database and analyze whether something similar is
+          already patented.
         </p>
       </div>
 
-      {/* Form */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
         <label className="block text-sm font-medium text-gray-700 mb-2">
-          Opiši svoju ideju
+          Describe your idea
         </label>
         <textarea
           className="w-full border border-gray-300 rounded-xl p-4 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
           rows={5}
-          placeholder="Npr: Konektor koji omogućuje bežični prijenos podataka visokom brzinom između industrijskih robota, s podrškom za OPC-UA protokol i ugrađenim šifriranjem..."
+          placeholder="E.g: A connector that enables high-speed wireless data transfer between industrial robots, with OPC-UA protocol support and built-in encryption..."
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -58,9 +57,9 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
         />
         <div className="flex items-center justify-between mt-2 mb-4">
           <span className="text-xs text-gray-400">
-            {description.length} znakova (min. 10)
+            {description.length} characters (min. 10)
           </span>
-          <span className="text-xs text-gray-400">Ctrl+Enter za pretragu</span>
+          <span className="text-xs text-gray-400">Ctrl+Enter to search</span>
         </div>
 
         {error && (
@@ -95,40 +94,39 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
                   d="M4 12a8 8 0 018-8v8H4z"
                 />
               </svg>
-              Pretražujem USPTO i analiziram s AI...
+              Searching USPTO and analyzing with AI...
             </>
           ) : (
-            <>🔍 Pretraži patente</>
+            <>🔍 Search Patents</>
           )}
         </button>
       </div>
 
-      {/* Loading steps */}
       {loading && (
         <div className="mt-4 bg-blue-50 border border-blue-100 rounded-xl p-4">
           <p className="text-sm font-medium text-blue-800 mb-2">
-            Tijek pretrage:
+            Search progress:
           </p>
           <div className="space-y-1 text-sm text-blue-700">
             <div>
-              ⏳ Korak 1/3 — Claude AI analizira tvoj opis i ekstrahira ključne
-              pojmove...
+              ⏳ Step 1/3 — Claude AI analyzes your description and extracts
+              keywords...
             </div>
             <div>
-              ⏳ Korak 2/3 — Pretraga USPTO PatentsView baze patenata...
+              ⏳ Step 2/3 — Searching USPTO PatentsView database (~150
+              patents)...
             </div>
             <div>
-              ⏳ Korak 3/3 — Claude AI analizira sličnost pronađenih patenata...
+              ⏳ Step 3/3 — Claude AI analyzes similarity of top 40 patents...
             </div>
           </div>
         </div>
       )}
 
-      {/* Examples */}
       {!loading && (
         <div className="mt-6">
           <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">
-            Primjeri opisa
+            Example descriptions
           </p>
           <div className="space-y-2">
             {EXAMPLES.map((ex, i) => (

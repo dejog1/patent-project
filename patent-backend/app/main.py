@@ -2,6 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import patents, search
 from app.db.session import engine, Base
+from app.integrations.uspto_client import search_simple_test
+
+search_simple_test()
 
 Base.metadata.create_all(bind=engine)
 

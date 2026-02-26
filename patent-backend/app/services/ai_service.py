@@ -10,33 +10,67 @@ load_dotenv()
 def _get_client() -> anthropic.Anthropic:
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY nije postavljen u .env datoteci!")
+        raise RuntimeError("ANTHROPIC_API_KEY is not set in .env file!")
     return anthropic.Anthropic(api_key=api_key)
 
 
 def extract_search_keywords(description: str) -> Dict[str, Any]:
     """
-    Koristi Claude AI da iz korisnikovog opisa izvuče:
-    - ključne tehničke pojmove (za USPTO pretragu)
-    - relevantne CPC klase
-    - sažetak što tražimo
+    Generate short, patent-realistic keywords and concept groups for USPTO search.
+
+    KEY INSIGHT: Patent titles and abstracts use short, specific technical terms.
+    Long phrases like "wireless connector high-speed data transfer" NEVER appear
+    verbatim in any patent. Short phrases like "wireless connector", "IoT gateway",
+    "AES encryption" DO appear and can be combined with AND for precision.
     """
     client = _get_client()
 
-    prompt = f"""Analiziraj opis konektora/rješenja za data connectivity i ekstrahiraj podatke za pretragu USPTO baze patenata.
+    prompt = f"""You are a USPTO patent search expert with deep knowledge of how patents are actually written.
 
-OPIS IDEJE:
+INVENTION IDEA:
 {description}
 
-Vrati SAMO JSON (bez ikakvih komentara ili markdown blokova):
+Your task: generate search terms that will ACTUALLY MATCH text in USPTO patent titles and abstracts.
+
+CRITICAL RULES:
+1. SHORT keywords only — max 3 words each. Long phrases like "wireless connector high-speed data transfer" NEVER appear verbatim in patents. "wireless connector" and "IoT gateway" DO.
+2. Use real patent vocabulary — terms that patent attorneys actually write, not marketing language.
+3. concept_groups are sets of short terms that should ALL appear together in a relevant patent (combined with AND). Each group targets one aspect of the invention.
+
+Return ONLY valid JSON (no markdown, no comments):
 {{
-  "keywords": ["5-8 tehničkih pojmova na engleskom, specifičnih za opis"],
-  "cpc_classes": ["2-4 CPC koda, npr. H04L29, G06F13, H01R, H04W"],
-  "search_summary": "1-2 rečenice što tražimo u bazi patenata",
-  "technical_features": ["3-5 ključnih tehničkih karakteristika ideje"]
+  "keywords": [
+    "short term 1",
+    "short term 2",
+    "short term 3",
+    "short term 4",
+    "short term 5",
+    "short term 6"
+  ],
+  "concept_groups": [
+    ["term1", "term2", "term3"],
+    ["termA", "termB", "termC"],
+    ["termX", "termY"]
+  ],
+  "cpc_classes": ["most specific CPC code", "second CPC", "third CPC", "fourth CPC", "fifth CPC"],
+  "search_summary": "1-2 sentences describing the core patentable invention"
 }}
 
-Fokusiraj se na data connectivity, konektore, protokole, sučelja, prijenos podataka."""
+KEYWORD EXAMPLES (good vs bad):
+BAD: "wireless connector high-speed data transfer" (too long, never in patents)
+GOOD: "wireless connector", "high-speed data", "data transfer"
+
+BAD: "built-in AES encryption wireless transceiver" (never in patents)
+GOOD: "AES encryption", "wireless transceiver", "encrypted communication"
+
+BAD: "IoT sensor cloud platform communication" (too long)
+GOOD: "IoT sensor", "cloud platform", "sensor network"
+
+CONCEPT GROUP EXAMPLES:
+For "wireless encrypted IoT connector":
+  ["wireless", "connector", "encryption"]  <- AND query: finds patents with all 3 words
+  ["IoT", "sensor", "gateway"]             <- AND query: finds IoT gateway patents
+  ["AES", "wireless", "communication"]     <- AND query: finds encrypted wireless patents"""
 
     msg = client.messages.create(
         model="claude-haiku-4-5-20251001",
@@ -45,7 +79,6 @@ Fokusiraj se na data connectivity, konektore, protokole, sučelja, prijenos poda
     )
 
     text = msg.content[0].text.strip()
-    # Očisti eventualne backticks
     if "```" in text:
         parts = text.split("```")
         for part in parts:
@@ -57,20 +90,24 @@ Fokusiraj se na data connectivity, konektore, protokole, sučelja, prijenos poda
                 break
 
     try:
-        return json.loads(text)
+        data = json.loads(text)
+        # Enforce: keywords must be max 3 words
+        data["keywords"] = [kw for kw in data.get("keywords", []) if len(kw.split()) <= 3]
+        return data
     except json.JSONDecodeError:
+        words = description.split()
         return {
-            "keywords": description.split()[:8],
+            "keywords": words[:6],
+            "concept_groups": [words[:3], words[3:6]],
             "cpc_classes": ["H04L", "G06F13"],
             "search_summary": description[:200],
-            "technical_features": []
         }
 
 
 def analyze_similarity(description: str, patents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
-    Koristi Claude AI da analizira sličnost između korisnikove ideje
-    i svakog pronađenog patenta. Vraća listu s ocjenama (0-100%) i objašnjenjima.
+    Analyze top 40 most relevant patents.
+    Return ONLY those with >= 70% similarity, sorted highest first.
     """
     if not patents:
         return []
@@ -78,46 +115,46 @@ def analyze_similarity(description: str, patents: List[Dict[str, Any]]) -> List[
     client = _get_client()
 
     patents_for_ai = []
-    for i, p in enumerate(patents[:15]):
+    for i, p in enumerate(patents[:40]):
         assignees = p.get("assignees", []) or []
         assignee = assignees[0].get("assignee_organization", "N/A") if assignees else "N/A"
         patents_for_ai.append({
             "index": i,
-            "naslov": (p.get("patent_title", "") or "")[:150],
-            "abstrakt": (p.get("patent_abstract", "") or "")[:500],
-            "datum": p.get("patent_date", ""),
-            "vlasnik": assignee
+            "title": (p.get("patent_title", "") or "")[:150],
+            "abstract": (p.get("patent_abstract", "") or "")[:500],
+            "date": p.get("patent_date", ""),
+            "assignee": assignee
         })
 
-    prompt = f"""Analiziraj sličnost između korisnikove ideje i pronađenih patenata iz USPTO baze.
+    prompt = f"""You are a patent similarity expert. Analyze the similarity between the user's invention and each patent below.
 
-IDEJA KORISNIKA:
+USER INVENTION:
 {description}
 
-PRONAĐENI PATENTI:
+PATENTS TO ANALYZE:
 {json.dumps(patents_for_ai, ensure_ascii=False, indent=2)}
 
-Za svaki patent ocijeni sličnost i objasni razloge.
+For each patent, determine if it covers the same or very similar invention as the user's idea.
 
-Vrati SAMO JSON listu (bez komentara). Koristi tocno isti "index" broj kao u listi iznad:
+Return ONLY a JSON list (no comments). Use the exact "index" from the list above:
 [
   {{
     "index": 0,
-    "similarity_percent": 85,
-    "similarity_level": "VISOKA",
-    "explanation": "Objasnjenje slicnosti (2-3 recenice na hrvatskom)",
-    "overlapping_features": ["preklapajuca karakteristika 1", "karakteristika 2"],
-    "differences": ["razlika 1", "razlika 2"]
+    "similarity_percent": 92,
+    "explanation": "Detailed explanation of why this patent is similar (2-3 sentences)",
+    "overlapping_features": ["specific overlapping technical feature 1", "feature 2", "feature 3"],
+    "differences": ["key difference 1", "difference 2"]
   }}
 ]
 
-Razine: VISOKA (>= 70%), SREDNJA (40-69%), NISKA (< 40%)
-Ukljuci samo patente s >= 30% slicnosti.
-Sortiraj od najvece prema najmanjoj slicnosti."""
+RULES:
+- Include ONLY patents with >= 70% similarity. Skip everything below 70%.
+- Sort from highest to lowest similarity_percent.
+- If no patents reach 70%, return an empty list: []"""
 
     msg = client.messages.create(
         model="claude-haiku-4-5-20251001",
-        max_tokens=4096,
+        max_tokens=8096,
         messages=[{"role": "user", "content": prompt}]
     )
 
@@ -137,15 +174,13 @@ Sortiraj od najvece prema najmanjoj slicnosti."""
     except json.JSONDecodeError:
         return []
 
-    # Spoji s originalnim podacima po indexu
     enriched = []
     for r in results:
+        if r.get("similarity_percent", 0) < 70:
+            continue
         idx = r.get("index", -1)
-        if isinstance(idx, int) and 0 <= idx < len(patents):
-            original = patents[idx]
-        else:
-            original = {}
-        r["original"] = original
+        r["original"] = patents[idx] if isinstance(idx, int) and 0 <= idx < len(patents) else {}
         enriched.append(r)
 
+    enriched.sort(key=lambda x: x.get("similarity_percent", 0), reverse=True)
     return enriched

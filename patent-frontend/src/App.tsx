@@ -22,14 +22,14 @@ export default function App() {
 
       if (!resp.ok) {
         const err = await resp.json();
-        throw new Error(err.detail || "Greška na serveru");
+        throw new Error(err.detail || "Server error");
       }
 
       const data: SearchResponse = await resp.json();
       setResults(data);
     } catch (e: any) {
       setError(
-        e.message || "Neočekivana greška. Provjeri da li je backend pokrenut.",
+        e.message || "Unexpected error. Check if the backend is running.",
       );
     } finally {
       setLoading(false);
@@ -43,14 +43,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
       <header className="bg-white border-b border-gray-200 shadow-sm">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center gap-3">
           <span className="text-2xl">🔍</span>
           <div>
             <h1 className="text-xl font-bold text-gray-900">Patent Search</h1>
             <p className="text-xs text-gray-500">
-              Data Connectivity · USPTO baza
+              Data Connectivity · USPTO Database
             </p>
           </div>
         </div>
@@ -65,8 +64,8 @@ export default function App() {
       </main>
 
       <footer className="text-center text-xs text-gray-400 py-6">
-        ⚠️ Rezultati su informativni i ne predstavljaju pravno mišljenje.
-        Konzultiraj patent odvjetnika.
+        ⚠️ Results are informational and do not constitute legal advice. Consult
+        a patent attorney.
       </footer>
     </div>
   );
