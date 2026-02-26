@@ -3,6 +3,8 @@ import SearchForm from "./components/SearchForm";
 import SearchResults from "./components/SearchResults";
 import type { SearchResponse } from "./types/patent";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
 export default function App() {
   const [results, setResults] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -14,7 +16,7 @@ export default function App() {
     setResults(null);
 
     try {
-      const resp = await fetch("http://localhost:8000/api/search/", {
+      const resp = await fetch(`${API_URL}/api/search/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ description }),

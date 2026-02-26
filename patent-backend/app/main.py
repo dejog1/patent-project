@@ -2,9 +2,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import patents, search
 from app.db.session import engine, Base
-from app.integrations.uspto_client import search_simple_test
-
-search_simple_test()
 
 Base.metadata.create_all(bind=engine)
 
@@ -16,8 +13,8 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
-    allow_credentials=True,
+    allow_origins=["*"],  # dozvoli sve - za demo/testing
+    allow_credentials=False,  # mora biti False kad je allow_origins=["*"]
     allow_methods=["*"],
     allow_headers=["*"],
 )
