@@ -229,8 +229,9 @@ def _escape_cql_phrase(s: str) -> str:
 
 
 def _build_or_candidate_cql(keywords: List[str], cpc_filter: str = None) -> str:
-    parts = []
-    for kw in keywords:
+    limited_keywords = keywords[:4]
+    parts: List[str] = []
+    for kw in limited_keywords:
         kw2 = _escape_cql_phrase(kw)
         if not kw2.strip():
             continue
