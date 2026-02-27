@@ -29,7 +29,8 @@ class PatentResponse(PatentBase):
 # ─── Search schemas ───────────────────────────────────────────────────────────
 
 class SearchRequest(BaseModel):
-    description: str  # Korisnikov opis ideje
+    description: str
+    source: Optional[str] = "both"  # "uspto", "epo", or "both"
 
 
 class SimilarPatent(BaseModel):
@@ -39,11 +40,12 @@ class SimilarPatent(BaseModel):
     assignee: Optional[str] = None
     publication_date: Optional[str] = None
     similarity_percent: int
-    similarity_level: str          # VISOKA / SREDNJA / NISKA
+    similarity_level: str
     explanation: str
     overlapping_features: List[str] = []
     differences: List[str] = []
     uspto_link: str
+    source: Optional[str] = "USPTO"  # "USPTO" or "EPO"
 
 
 class SearchResponse(BaseModel):
@@ -53,5 +55,6 @@ class SearchResponse(BaseModel):
     search_summary: str
     total_found: int
     similar_patents: List[SimilarPatent]
-    has_high_similarity: bool      # True ako ijedan >= 70%
-    message: str                   # Poruka korisniku
+    has_high_similarity: bool
+    message: str
+    source: Optional[str] = "both"

@@ -10,7 +10,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSearch = async (description: string) => {
+  const handleSearch = async (description: string, source: string = "both") => {
     setLoading(true);
     setError(null);
     setResults(null);
@@ -19,7 +19,7 @@ export default function App() {
       const resp = await fetch(`${API_URL}/api/search/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description }),
+        body: JSON.stringify({ description, source }),
       });
 
       if (!resp.ok) {
@@ -51,7 +51,7 @@ export default function App() {
           <div>
             <h1 className="text-xl font-bold text-gray-900">Patent Search</h1>
             <p className="text-xs text-gray-500">
-              Data Connectivity · USPTO Database
+              Data Connectivity · USPTO + EPO Database
             </p>
           </div>
         </div>

@@ -5,15 +5,38 @@ interface Props {
   onNewSearch: () => void;
 }
 
-function PatentCard({ patent, rank }: { patent: SimilarPatent; rank: number }) {
+function SourceBadge({ source }: { source?: string }) {
+  if (source === "EPO") {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200">
+        🇪🇺 EPO
+      </span>
+    );
+  }
   return (
-    <div className="bg-white rounded-2xl border-2 border-red-300 p-6 shadow-sm">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+      🇺🇸 USPTO
+    </span>
+  );
+}
+
+function PatentCard({ patent, rank }: { patent: SimilarPatent; rank: number }) {
+  const isEPO = patent.source === "EPO";
+  const linkLabel = isEPO
+    ? "View full patent on Espacenet →"
+    : "View full patent on USPTO →";
+
+  return (
+    <div
+      className={`bg-white rounded-2xl border-2 p-6 shadow-sm ${isEPO ? "border-orange-300" : "border-red-300"}`}
+    >
       <div className="flex items-start justify-between gap-4 mb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-bold text-gray-400">#{rank}</span>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border bg-red-100 text-red-800 border-red-200">
             🔴 High Similarity · {patent.similarity_percent}%
           </span>
+          <SourceBadge source={patent.source} />
         </div>
         <span className="text-xs text-gray-400 shrink-0">
           {patent.patent_number}
@@ -75,7 +98,7 @@ function PatentCard({ patent, rank }: { patent: SimilarPatent; rank: number }) {
         rel="noopener noreferrer"
         className="mt-4 inline-block text-xs text-blue-600 hover:underline"
       >
-        View full patent on USPTO →
+        {linkLabel}
       </a>
     </div>
   );
@@ -83,6 +106,12 @@ function PatentCard({ patent, rank }: { patent: SimilarPatent; rank: number }) {
 
 export default function SearchResults({ results, onNewSearch }: Props) {
   const total = results.similar_patents.length;
+  const usptoCount = results.similar_patents.filter(
+    (p) => p.source !== "EPO",
+  ).length;
+  const epoCount = results.similar_patents.filter(
+    (p) => p.source === "EPO",
+  ).length;
 
   return (
     <div>
@@ -105,12 +134,26 @@ export default function SearchResults({ results, onNewSearch }: Props) {
             : `⚠️ Found ${total} highly similar patent(s)!`}
         </p>
         <p className="text-sm text-gray-700">{results.message}</p>
+        {total > 0 && (
+          <div className="flex gap-3 mt-2">
+            {usptoCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                🇺🇸 USPTO: {usptoCount}
+              </span>
+            )}
+            {epoCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-100 text-orange-700 border border-orange-200">
+                🇪🇺 EPO: {epoCount}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         {[
-          { label: "Found in USPTO", value: results.total_found },
+          { label: "Patents Searched", value: results.total_found },
           { label: "Similar (≥75%)", value: total },
           { label: "Keywords Used", value: results.keywords.length },
           { label: "CPC Classes", value: results.cpc_classes.length },
@@ -164,8 +207,8 @@ export default function SearchResults({ results, onNewSearch }: Props) {
             No highly similar patents found!
           </p>
           <p className="text-sm mt-1">
-            None of the {results.total_found} analyzed patents reached 75%
-            similarity with your idea.
+            None of the {results.total_found} analyzed patents (USPTO + EPO)
+            reached 75% similarity with your idea.
           </p>
         </div>
       ) : (
@@ -187,9 +230,9 @@ export default function SearchResults({ results, onNewSearch }: Props) {
         <p className="font-medium text-gray-600 mb-1">⚠️ Legal Disclaimer</p>
         <p>
           This search is informational and does not constitute legal advice on
-          the patentability of your idea. Results are limited to the USPTO (US)
-          patent database. For a precise analysis, consult a licensed patent
-          attorney.
+          the patentability of your idea. Results cover USPTO (US patents) and
+          EPO (European & international patents). For a precise analysis,
+          consult a licensed patent attorney.
         </p>
       </div>
 

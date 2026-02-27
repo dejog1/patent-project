@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 interface Props {
-  onSearch: (description: string) => void;
+  onSearch: (description: string, source: string) => void;
   loading: boolean;
   error: string | null;
 }
@@ -15,30 +15,29 @@ const EXAMPLES = [
 export default function SearchForm({ onSearch, loading, error }: Props) {
   const [description, setDescription] = useState("");
 
-  const handleSubmit = () => {
+  const handleSubmit = (source: string) => {
     if (description.trim().length >= 10) {
-      onSearch(description.trim());
+      onSearch(description.trim(), source);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-      handleSubmit();
+      handleSubmit("uspto");
     }
   };
+
+  const canSearch = !loading && description.trim().length >= 10;
 
   return (
     <div className="max-w-2xl mx-auto">
       <div className="text-center mb-10">
         <div className="text-5xl mb-4">⚡</div>
         <h2 className="text-3xl font-bold text-gray-900 mb-3">
-          Search the USPTO Patent Database
+          Patent Search Tool
         </h2>
         <p className="text-gray-500 text-lg">
-          Describe your data connectivity connector idea.
-          <br />
-          AI will search the database and analyze whether something similar is
-          already patented.
+          Describe your idea and choose which patent database to search.
         </p>
       </div>
 
@@ -55,11 +54,13 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
           onKeyDown={handleKeyDown}
           disabled={loading}
         />
-        <div className="flex items-center justify-between mt-2 mb-4">
+        <div className="flex items-center justify-between mt-2 mb-5">
           <span className="text-xs text-gray-400">
             {description.length} characters (min. 10)
           </span>
-          <span className="text-xs text-gray-400">Ctrl+Enter to search</span>
+          <span className="text-xs text-gray-400">
+            Ctrl+Enter to search USPTO
+          </span>
         </div>
 
         {error && (
@@ -68,13 +69,15 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
           </div>
         )}
 
-        <button
-          onClick={handleSubmit}
-          disabled={loading || description.trim().length < 10}
-          className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2"
-        >
-          {loading ? (
-            <>
+        {/* 3 search buttons */}
+        <div className="grid grid-cols-1 gap-3">
+          {/* USPTO */}
+          <button
+            onClick={() => handleSubmit("uspto")}
+            disabled={!canSearch}
+            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2"
+          >
+            {loading ? (
               <svg
                 className="animate-spin h-5 w-5"
                 fill="none"
@@ -94,31 +97,57 @@ export default function SearchForm({ onSearch, loading, error }: Props) {
                   d="M4 12a8 8 0 018-8v8H4z"
                 />
               </svg>
-              Searching USPTO and analyzing with AI...
-            </>
-          ) : (
-            <>🔍 Search Patents</>
-          )}
-        </button>
+            ) : (
+              "🇺🇸"
+            )}
+            Search USPTO — US Patents
+          </button>
+
+          {/* EPO */}
+          <button
+            onClick={() => handleSubmit("epo")}
+            disabled={!canSearch}
+            className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <svg
+                className="animate-spin h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v8H4z"
+                />
+              </svg>
+            ) : (
+              "🇪🇺"
+            )}
+            Search EPO — European & International Patents
+          </button>
+        </div>
       </div>
 
       {loading && (
         <div className="mt-4 bg-blue-50 border border-blue-100 rounded-xl p-4">
           <p className="text-sm font-medium text-blue-800 mb-2">
-            Search progress:
+            Search in progress...
           </p>
           <div className="space-y-1 text-sm text-blue-700">
             <div>
-              ⏳ Step 1/3 — Claude AI analyzes your description and extracts
-              keywords...
+              ⏳ Step 1/3 — AI extracts keywords from your description...
             </div>
-            <div>
-              ⏳ Step 2/3 — Searching USPTO PatentsView database (~150
-              patents)...
-            </div>
-            <div>
-              ⏳ Step 3/3 — Claude AI analyzes similarity of top 40 patents...
-            </div>
+            <div>⏳ Step 2/3 — Searching patent database(s)...</div>
+            <div>⏳ Step 3/3 — AI analyzes similarity of top patents...</div>
           </div>
         </div>
       )}
