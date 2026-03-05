@@ -1,3 +1,6 @@
+// src/types/patent.ts
+// Mora odgovarati app/schemas/patent.py na backendu
+
 export interface SimilarPatent {
   patent_number: string;
   title: string;
@@ -9,8 +12,11 @@ export interface SimilarPatent {
   explanation: string;
   overlapping_features: string[];
   differences: string[];
+  // Direktan PDF link (Google Patents → patentimages.storage.googleapis.com)
   uspto_link: string;
-  source?: string; // "USPTO" or "EPO"
+  // Baza: "USPTO" | "EPO" | "WIPO" | "DPMA" | "JPO" | "CNIPA" | ...
+  source?: string;
+  database?: string; // alias za source
 }
 
 export interface SearchResponse {
@@ -22,5 +28,5 @@ export interface SearchResponse {
   similar_patents: SimilarPatent[];
   has_high_similarity: boolean;
   message: string;
-  source?: string; // "uspto", "epo", or "both"
+  source?: string;
 }

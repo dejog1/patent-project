@@ -1,3 +1,4 @@
+// src/App.tsx
 import { useState } from "react";
 import SearchForm from "./components/SearchForm";
 import SearchResults from "./components/SearchResults";
@@ -10,7 +11,8 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSearch = async (description: string, source: string = "both") => {
+  // source je uvijek "google" — Google Patents pokriva sve baze
+  const handleSearch = async (description: string) => {
     setLoading(true);
     setError(null);
     setResults(null);
@@ -19,7 +21,7 @@ export default function App() {
       const resp = await fetch(`${API_URL}/api/search/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description, source }),
+        body: JSON.stringify({ description, source: "google" }),
       });
 
       if (!resp.ok) {
@@ -29,9 +31,11 @@ export default function App() {
 
       const data: SearchResponse = await resp.json();
       setResults(data);
-    } catch (e: any) {
+    } catch (e: unknown) {
       setError(
-        e.message || "Unexpected error. Check if the backend is running.",
+        e instanceof Error
+          ? e.message
+          : "Unexpected error. Check if the backend is running.",
       );
     } finally {
       setLoading(false);
@@ -51,7 +55,7 @@ export default function App() {
           <div>
             <h1 className="text-xl font-bold text-gray-900">Patent Search</h1>
             <p className="text-xs text-gray-500">
-              Data Connectivity · USPTO + EPO Database
+              Data Connectivity · Google Patents (USPTO · EPO · WIPO · 90+ baza)
             </p>
           </div>
         </div>
@@ -66,8 +70,8 @@ export default function App() {
       </main>
 
       <footer className="text-center text-xs text-gray-400 py-6">
-        ⚠️ Results are informational and do not constitute legal advice. Consult
-        a patent attorney.
+        ⚠️ Rezultati su informativni i ne predstavljaju pravni savjet.
+        Konzultiraj patentnog zastupnika.
       </footer>
     </div>
   );

@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from app.db.session import get_db
 from app.models.patent import Patent
-from app.schemas.patent import PatentResponse
+from app.schemas.patent_schema import PatentResponse
 
 router = APIRouter()
 

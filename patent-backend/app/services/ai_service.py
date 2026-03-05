@@ -14,22 +14,73 @@ def _get_client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=api_key)
 
 
+# ---------------------------------------------------------------------------
+# Automotive CPC reference za AI prompt
+# ---------------------------------------------------------------------------
+
+_AUTOMOTIVE_CPC_REFERENCE = """
+AUTOMOTIVE DATA CONNECTIVITY CPC CLASSES (use these for cpc_classes field):
+
+Physical Connectors (H01R):
+  H01R13/62  - automotive connectors (general)
+  H01R13/6205 - automotive multi-pin connectors
+  H01R13/6275 - sealed/waterproof automotive connectors
+  H01R13/6294 - EV charging connectors
+  H01R24/64  - high-speed differential pair connectors
+
+Network Protocols (H04L, B60R):
+  H04L12/40  - CAN bus (Controller Area Network)
+  H04L12/4035 - CAN FD
+  H04L12/4604 - Automotive Ethernet (100BASE-T1)
+  H04L12/42  - LIN bus
+  H04L12/419 - FlexRay
+  B60R16/023 - vehicle on-board data bus
+  B60R16/0231 - vehicle data bus networks
+
+V2X & Wireless (H04W, G08G):
+  H04W4/40  - automotive wireless services
+  H04W4/44  - V2X protocols
+  H04W4/46  - fleet/telematics
+  G08G1/0967 - V2V communication
+
+Diagnostics (G07C, B60W):
+  G07C5/008 - vehicle data recording
+  G07C5/0841 - OBD connectivity
+
+EV Charging (B60L):
+  B60L53/14 - EV charging connectors
+  B60L53/16 - charging communication protocols
+"""
+
+
 def extract_search_keywords(description: str) -> Dict[str, Any]:
+    """
+    Ekstraktira ključne riječi, concept grupe i CPC klase iz opisa izuma.
+    Prompt je optimiziran za automotive data connectivity domenu.
+    """
     client = _get_client()
 
-    prompt = f"""You are a USPTO patent search expert with deep knowledge of how patents are actually written.
+    prompt = f"""You are a patent search expert specializing in AUTOMOTIVE DATA CONNECTIVITY.
+This includes: vehicle connectors, CAN/LIN/Ethernet bus systems, V2X communication, 
+EV charging connectors, OBD diagnostics, telematics, and automotive wireless systems.
 
 INVENTION IDEA:
 {description}
 
-Your task: generate search terms that will ACTUALLY MATCH text in USPTO patent titles and abstracts.
+Your task: generate search terms that will ACTUALLY MATCH text in USPTO and EPO patent titles and abstracts.
+
+DOMAIN CONTEXT — Automotive data connectivity:
+{_AUTOMOTIVE_CPC_REFERENCE}
 
 CRITICAL RULES:
 1. SHORT keywords only — max 3 words each.
-2. Use real patent vocabulary — terms that patent attorneys actually write.
-3. concept_groups are sets of short terms that should ALL appear together in a relevant patent (AND logic).
-4. Extract ALL key technical concepts from the description — do not focus on just one word.
-5. core_features must list every distinct technical aspect of the invention (aim for 5-7 features).
+2. Use real automotive patent vocabulary (e.g. "CAN bus", "wire harness", "mating connector", 
+   "crimp terminal", "LVDS", "100BASE-T1", "OBD-II", "ISO 15118").
+3. concept_groups: sets of terms that ALL appear together in a relevant patent (AND logic).
+4. Extract ALL key technical concepts — do not focus on just one word.
+5. core_features: every distinct technical aspect of the invention (aim for 5-7 features).
+6. cpc_classes: choose ONLY from the automotive CPC classes listed above. 
+   Pick the 4-6 most specific classes that match the invention.
 
 Return ONLY valid JSON (no markdown, no comments):
 {{
@@ -39,12 +90,13 @@ Return ONLY valid JSON (no markdown, no comments):
     ["termA", "termB", "termC"],
     ["termX", "termY"]
   ],
-  "cpc_classes": ["CPC1", "CPC2", "CPC3", "CPC4", "CPC5"],
-  "search_summary": "1-2 sentences describing the core patentable invention",
-  "core_features": ["feature1", "feature2", "feature3", "feature4", "feature5", "feature6", "feature7"]
+  "cpc_classes": ["H01R13/62", "H04L12/40", "B60R16/023"],
+  "search_summary": "1-2 sentences describing the core patentable automotive invention",
+  "core_features": ["feature1", "feature2", "feature3", "feature4", "feature5"]
 }}
 
-For concept_groups, each group should combine DIFFERENT aspects of the invention so searches cover all dimensions."""
+For concept_groups, each group should combine DIFFERENT aspects of the invention 
+so searches cover all dimensions (physical, protocol, wireless, etc.)."""
 
     msg = client.messages.create(
         model="claude-haiku-4-5-20251001",
@@ -72,7 +124,7 @@ For concept_groups, each group should combine DIFFERENT aspects of the invention
         return {
             "keywords": words[:6],
             "concept_groups": [words[:3], words[3:6]],
-            "cpc_classes": ["H04L", "G06F13"],
+            "cpc_classes": ["H01R13/62", "H04L12/40", "B60R16/023"],
             "search_summary": description[:200],
             "core_features": words[:6],
         }
@@ -80,9 +132,9 @@ For concept_groups, each group should combine DIFFERENT aspects of the invention
 
 def analyze_similarity(description: str, patents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
-    Analyze patents for similarity.
-    Threshold: patent must match at least 60% of core features.
-    This is more lenient than 70% to avoid missing genuine matches.
+    AI analiza sličnosti patenata s opisom izuma.
+    Fokusira se na automotive data connectivity domenu.
+    Threshold: patent mora pokriti min. 60% core features.
     """
     if not patents:
         return []
@@ -93,31 +145,38 @@ def analyze_similarity(description: str, patents: List[Dict[str, Any]]) -> List[
     for i, p in enumerate(patents[:40]):
         assignees = p.get("assignees", []) or []
         assignee = assignees[0].get("assignee_organization", "N/A") if assignees else "N/A"
+        source = p.get("source", "USPTO")
         patents_for_ai.append({
             "index": i,
+            "source": source,
             "title": (p.get("patent_title", "") or "")[:150],
             "abstract": (p.get("patent_abstract", "") or "")[:500],
             "date": p.get("patent_date", ""),
-            "assignee": assignee
+            "assignee": assignee,
         })
 
-    prompt = f"""You are a strict patent similarity expert.
+    prompt = f"""You are a strict patent similarity expert specializing in AUTOMOTIVE DATA CONNECTIVITY.
+Domain covers: vehicle connectors (H01R), CAN/LIN/Ethernet bus (H04L, B60R), 
+V2X communication (H04W), EV charging connectors (B60L), OBD diagnostics (G07C).
 
 USER INVENTION:
 {description}
 
 STEP 1 — Extract core features:
-List every distinct technical aspect of this invention. Aim for 5-7 features.
+List every distinct technical aspect relevant to automotive data connectivity.
+Aim for 5-7 features covering: physical form, protocol/standard, application, 
+environment (automotive), and any unique innovations.
 
 STEP 2 — Score each patent:
 For each patent, check how many of the core features it covers.
-Use this formula: similarity = (matched_features / total_features) * 100
+similarity = (matched_features / total_features) * 100
 
 SCORING RULES:
 - Count only features CLEARLY present in the patent title/abstract
 - A feature is NOT matched just because one word overlaps — the concept must be genuinely present
-- Minimum threshold: patent must match at least 4 out of the core features
-- If total_features < 4, patent must match all of them
+- Automotive context matters: a generic "waterproof connector" is NOT a match for "automotive sealed connector"
+  unless the automotive context is explicit
+- Minimum threshold: patent must match at least 4 out of the core features (or all if < 4 features)
 
 PATENTS TO ANALYZE:
 {json.dumps(patents_for_ai, ensure_ascii=False, indent=2)}
@@ -131,7 +190,7 @@ Return ONLY a JSON list. Include ONLY patents that meet the 60% feature threshol
     "matched_count": 4,
     "matched_features": ["feature1", "feature2", "feature3", "feature4"],
     "missing_features": ["feature5", "feature6"],
-    "explanation": "2-3 sentences explaining why this is genuinely similar",
+    "explanation": "2-3 sentences explaining why this is genuinely similar in automotive context",
     "overlapping_features": ["specific technical overlap 1", "overlap 2"],
     "differences": ["specific difference 1", "difference 2"]
   }}
@@ -165,7 +224,6 @@ If no patents meet the 60% threshold, return: []"""
     for r in results:
         total = r.get("total_features", 1)
         matched = r.get("matched_count", 0)
-        # Python-side verification: require at least 4 matched features
         min_required = min(4, total)
         if matched < min_required:
             print(f"[FILTER] Rejected idx={r.get('index')} — {matched}/{total} features ({min_required} required)")

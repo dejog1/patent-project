@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from app.schemas.patent import SearchRequest, SearchResponse
+from app.schemas.patent_schema import SearchRequest, SearchResponse
 from app.services.search_service import run_patent_search
 
 router = APIRouter()
