@@ -27,10 +27,8 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/patents_db
-      USPTO_API_KEY: ${USPTO_API_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      EPO_CONSUMER_KEY: ${EPO_CONSUMER_KEY}
-      EPO_CONSUMER_SECRET: ${EPO_CONSUMER_SECRET}
+      SERPAPI_KEY: ${SERPAPI_KEY}
     depends_on:
       db:
         condition: service_healthy

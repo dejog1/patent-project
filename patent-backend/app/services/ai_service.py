@@ -149,54 +149,55 @@ def analyze_similarity(description: str, patents: List[Dict[str, Any]]) -> List[
         patents_for_ai.append({
             "index": i,
             "source": source,
-            "title": (p.get("patent_title", "") or "")[:150],
-            "abstract": (p.get("patent_abstract", "") or "")[:500],
+            "title": (p.get("patent_title", "") or "")[:250],  # title je primarni signal
+            "abstract": (p.get("patent_abstract", "") or "")[:600],  # Google Patents = kratki snippet
             "date": p.get("patent_date", ""),
             "assignee": assignee,
         })
 
-    prompt = f"""You are a strict patent similarity expert specializing in AUTOMOTIVE DATA CONNECTIVITY.
-Domain covers: vehicle connectors (H01R), CAN/LIN/Ethernet bus (H04L, B60R), 
+    prompt = f"""You are a patent similarity expert specializing in AUTOMOTIVE DATA CONNECTIVITY.
+Domain covers: vehicle connectors (H01R), CAN/LIN/Ethernet bus (H04L, B60R),
 V2X communication (H04W), EV charging connectors (B60L), OBD diagnostics (G07C).
 
 USER INVENTION:
 {description}
 
-STEP 1 — Extract core features:
-List every distinct technical aspect relevant to automotive data connectivity.
-Aim for 5-7 features covering: physical form, protocol/standard, application, 
-environment (automotive), and any unique innovations.
+IMPORTANT: Patent abstracts below may be SHORT SNIPPETS (1-3 sentences from Google Patents),
+not full abstracts. Use the TITLE as the primary signal. Do not penalize a patent for a short
+abstract — if the title clearly matches the invention domain, that counts.
+
+STEP 1 — Extract core features (aim for 4-5, not more):
+List the most important distinct technical aspects. Keep features broad enough
+to match what a title alone could confirm.
 
 STEP 2 — Score each patent:
-For each patent, check how many of the core features it covers.
 similarity = (matched_features / total_features) * 100
 
 SCORING RULES:
-- Count only features CLEARLY present in the patent title/abstract
-- A feature is NOT matched just because one word overlaps — the concept must be genuinely present
-- Automotive context matters: a generic "waterproof connector" is NOT a match for "automotive sealed connector"
-  unless the automotive context is explicit
-- Minimum threshold: patent must match at least 4 out of the core features (or all if < 4 features)
+- Title alone can confirm a feature if it clearly implies it
+- Short or missing abstract is NOT grounds for rejection
+- Minimum threshold: patent must match at least 2 out of the core features
+- Be INCLUSIVE — it is better to include borderline patents than miss relevant ones
 
 PATENTS TO ANALYZE:
 {json.dumps(patents_for_ai, ensure_ascii=False, indent=2)}
 
-Return ONLY a JSON list. Include ONLY patents that meet the 60% feature threshold:
+Return ONLY a JSON list. Include patents that meet the 40% feature threshold:
 [
   {{
     "index": 0,
     "similarity_percent": 75,
-    "total_features": 6,
-    "matched_count": 4,
-    "matched_features": ["feature1", "feature2", "feature3", "feature4"],
-    "missing_features": ["feature5", "feature6"],
+    "total_features": 5,
+    "matched_count": 3,
+    "matched_features": ["feature1", "feature2", "feature3"],
+    "missing_features": ["feature4", "feature5"],
     "explanation": "2-3 sentences explaining why this is genuinely similar in automotive context",
     "overlapping_features": ["specific technical overlap 1", "overlap 2"],
     "differences": ["specific difference 1", "difference 2"]
   }}
 ]
 
-If no patents meet the 60% threshold, return: []"""
+If truly no patents are related to the invention domain, return: []"""
 
     msg = client.messages.create(
         model="claude-haiku-4-5-20251001",
@@ -205,6 +206,8 @@ If no patents meet the 60% threshold, return: []"""
     )
 
     text = msg.content[0].text.strip()
+    print(f"[AI DEBUG] Raw response (first 300 chars): {text[:300]}")
+
     if "```" in text:
         parts = text.split("```")
         for part in parts:
@@ -217,18 +220,23 @@ If no patents meet the 60% threshold, return: []"""
 
     try:
         results = json.loads(text)
-    except json.JSONDecodeError:
+        print(f"[AI DEBUG] Parsed {len(results)} results before filter")
+    except json.JSONDecodeError as e:
+        print(f"[AI DEBUG] JSON parse error: {e} | text: {text[:200]}")
         return []
 
     enriched = []
     for r in results:
         total = r.get("total_features", 1)
         matched = r.get("matched_count", 0)
-        min_required = min(4, total)
+        sim = r.get("similarity_percent", 0)
+        min_required = min(2, total)
+        print(f"[AI DEBUG] idx={r.get('index')} sim={sim}% matched={matched}/{total} min={min_required}")
         if matched < min_required:
             print(f"[FILTER] Rejected idx={r.get('index')} — {matched}/{total} features ({min_required} required)")
             continue
-        if r.get("similarity_percent", 0) < 60:
+        if sim < 40:
+            print(f"[FILTER] Rejected idx={r.get('index')} — {sim}% < 40% threshold")
             continue
         idx = r.get("index", -1)
         r["original"] = patents[idx] if isinstance(idx, int) and 0 <= idx < len(patents) else {}

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from app.schemas.patent_schema import SearchRequest, SearchResponse
+from app.schemas.patent import SearchRequest, SearchResponse
 from app.services.search_service import run_patent_search
 
 router = APIRouter()
@@ -14,7 +14,7 @@ async def search_patents(request: SearchRequest):
     if len(request.description.strip()) < 10:
         raise HTTPException(status_code=400, detail="Description must be at least 10 characters.")
 
-    valid_sources = ("uspto", "epo", "both")
+    valid_sources = ("uspto", "epo", "both", "google")
     source = (request.source or "both").lower()
     if source not in valid_sources:
         raise HTTPException(status_code=400, detail=f"source must be one of: {valid_sources}")

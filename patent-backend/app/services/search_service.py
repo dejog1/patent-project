@@ -17,7 +17,7 @@ from typing import List, Dict, Any
 
 from app.integrations.google_patents_client import search_google_patents_multi_page
 from app.services.ai_service import extract_search_keywords, analyze_similarity
-from app.schemas.patent_schema import SearchResponse, SimilarPatent
+from app.schemas.patent import SearchResponse, SimilarPatent
 
 
 def _deduplicate(patents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -88,9 +88,8 @@ def run_patent_search(description: str, search_source: str = "google") -> Search
 
     unique_patents.sort(key=quick_score, reverse=True)
 
-    top_for_ai = unique_patents[:60]
+    top_for_ai = unique_patents[:100]
     print(f"[SEARCH] Sending top {len(top_for_ai)} to AI analysis | t={time.time()-t0:.1f}s")
-
     ai_results = analyze_similarity(description, top_for_ai)
     print(f"[SEARCH] AI done: {len(ai_results)} similar | t={time.time()-t0:.1f}s")
 
