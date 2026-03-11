@@ -13,6 +13,7 @@ Potrebna env varijabla: SERPAPI_KEY
 import os
 import time
 from typing import List, Dict, Any
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
 from dotenv import load_dotenv
@@ -271,33 +272,35 @@ def search_google_patents(
         return []
 
 
-def _build_multi_queries(keywords: List[str], cpc_classes: List[str]) -> List[tuple]:
+def _build_phrase_expr(primary: str, variants: List[str], max_total: int = 4) -> str:
+    """
+    Gradi OR izraz od primarne fraze i njezinih varijanti.
+    Max max_total fraza da query ostane kratak.
+    Primjer: ("IoT sensor" OR "M2M device" OR "sensor node")
+    """
+    all_phrases = [primary] + variants
+    quoted = [f'"{p}"' for p in all_phrases[:max_total]]
+    if len(quoted) == 1:
+        return quoted[0]
+    return f'({" OR ".join(quoted)})'
+
+
+def _build_multi_queries(
+    keywords: List[str],
+    cpc_classes: List[str],
+    keyword_variants: Dict[str, List[str]] = {},
+) -> List[tuple]:
     """
     Gradi 5 targeted querija koji pokrivaju različite dimenzije izuma.
 
-    Umjesto jednog generalnog query-a koji može promašiti cijele domene,
-    svaki query targetira jednu specifičnu dimenziju:
-      1. Fizički konektor + bežičnost
-      2. Enkripcija u data prijenosu
-      3. IoT sensor connectivity
-      4. Automotive/vehicle wireless
-      5. High-speed + security kombinacija
+    Koristi keyword_variants koje je AI dinamički generirao za svaki opis —
+    bez ijedne hardkodirane fraze. Svaki keyword dobiva svoje sinonime/varijante
+    pa queriji pokrivaju sve načine na koje patentni autori mogu opisati isti koncept.
 
-    Svaki query = 1 SerpApi kredit → 5 kredita po pretrazi.
-    Free tier: 250 kredita/mj → ~50 pretraga/mj.
+    keyword_variants primjer:
+      "IoT sensor" → ["M2M device", "sensor node", "remote sensor"]
+      "AES encryption" → ["symmetric encryption", "symmetric key", "cryptographic security"]
     """
-    _STOPWORDS = {
-        "with", "and", "for", "the", "from", "that", "this", "into",
-        "over", "high", "data", "speed", "based", "type", "system",
-        "secure", "link", "integration", "integrated",
-    }
-    _DOMAIN_COMMON = {
-        "connector", "vehicle", "signal", "circuit", "device",
-        "module", "method", "apparatus", "assembly", "wireless",
-        "automotive", "transfer", "sensor", "interface", "network",
-        "communication", "transmission", "connection", "protocol",
-    }
-
     # Top-level CPC iz AI klasa
     top_cpc: List[str] = []
     seen_cpc: set = set()
@@ -307,133 +310,170 @@ def _build_multi_queries(keywords: List[str], cpc_classes: List[str]) -> List[tu
             seen_cpc.add(tl)
             top_cpc.append(tl)
     cpc3 = f'({" OR ".join(top_cpc[:3])})' if top_cpc else "(H01R OR H04L OR H04W)"
+    cpc_wireless = f'({" OR ".join([c for c in top_cpc if c in ["H01R","H04W"]][:3]) or "H01R OR H04W"})'
+    cpc_security = f'({" OR ".join([c for c in top_cpc if c in ["H04L","H04W","H01R"]][:3]) or "H04L OR H04W"})'
+    cpc_auto     = f'({" OR ".join([c for c in top_cpc if c in ["B60R","H04W","H04L","G07C"]][:3]) or "B60R OR H04W"})'
 
-    # Izvuci specifične fraze i pojedinačne specifične riječi iz keywordova
-    specific_phrases: List[str] = []
-    specific_words: List[str] = []
-    seen_words: set = set()
+    def variants_for(kw: str) -> List[str]:
+        return keyword_variants.get(kw, [])
 
-    for kw in keywords:
-        words = kw.strip().split()
-        has_specific = any(
-            w.lower() not in _DOMAIN_COMMON and
-            w.lower() not in _STOPWORDS and
-            len(w) > 3
-            for w in words
-        )
-        if len(words) >= 2 and has_specific:
-            specific_phrases.append(kw)
-        for w in words:
-            if (len(w) > 4 and
-                w.lower() not in _STOPWORDS and
-                w.lower() not in _DOMAIN_COMMON and
-                w.lower() not in seen_words):
-                seen_words.add(w.lower())
-                specific_words.append(w)
+    # Kategoriziraj keywordove po dimenziji
+    def kws_matching(terms: List[str]) -> List[str]:
+        return [kw for kw in keywords if any(t in kw.lower() for t in terms)]
 
-    specific_words.sort(key=lambda w: -len(w))
+    connector_kws  = kws_matching(["connector", "interface", "plug", "socket", "coupling", "port"])
+    wireless_kws   = kws_matching(["wireless", "radio", "rf", "bluetooth", "wifi", "zigbee", "cellular"])
+    encrypt_kws    = kws_matching(["encrypt", "aes", "cipher", "cryptograph", "secure", "security", "key"])
+    iot_kws        = kws_matching(["iot", "sensor", "telematics", "gateway", "cloud", "m2m", "node"])
+    auto_kws       = kws_matching(["automotive", "vehicle", "car", "obd", "can bus", "v2x", "fleet"])
+    highspeed_kws  = kws_matching(["high-speed", "high speed", "fast", "gbps", "mbps", "bandwidth", "throughput"])
 
-    # Fallback phrase ako nema specifičnih
-    fallback = f'"{specific_words[0]}"' if specific_words else f'"{keywords[0]}"'
+    # Fallback ako kategorija prazna — uzmi prvi keyword s variantama
+    def best_phrase(category_kws: List[str], fallback_idx: int = 0) -> str:
+        if category_kws:
+            kw = category_kws[0]
+            return _build_phrase_expr(kw, variants_for(kw))
+        # Fallback na keyword po indexu s variantama
+        if keywords:
+            kw = keywords[min(fallback_idx, len(keywords) - 1)]
+            return _build_phrase_expr(kw, variants_for(kw))
+        return '"data connector"'
 
-    # Gradi 5 dimenzionalnih querija
-    # Svaki query ima: (phrase1 OR phrase2) (CPC_domain) after:2010
     queries: List[tuple] = []
 
     # --- Dimenzija 1: Fizički konektor + wireless ---
-    connector_kws = [kw for kw in specific_phrases if any(w in kw.lower() for w in ["connector", "interface", "plug", "socket", "coupling"])]
-    wireless_kws  = [kw for kw in specific_phrases if any(w in kw.lower() for w in ["wireless", "radio", "rf", "bluetooth", "wifi", "zigbee"])]
-    ph1a = f'"{connector_kws[0]}"' if connector_kws else '"wireless connector"'
-    ph1b = f'"{wireless_kws[0]}"'  if wireless_kws  else '"wireless interface"'
-    queries.append(("connector_wireless", f'({ph1a} OR {ph1b}) (H01R OR H04W) after:2010'))
+    ph1a = best_phrase(connector_kws, 0)
+    ph1b = best_phrase(wireless_kws,  1)
+    queries.append(("connector_wireless",
+        f'({ph1a} OR {ph1b}) {cpc_wireless} after:2010'))
 
-    # --- Dimenzija 2: Enkripcija ---
-    enc_kws = [kw for kw in specific_phrases if any(w in kw.lower() for w in ["encrypt", "aes", "cipher", "security", "secure", "crypto"])]
-    ph2 = f'"{enc_kws[0]}"' if enc_kws else (f'"{specific_words[0]}"' if specific_words else '"AES encryption"')
-    queries.append(("encryption", f'({ph2} OR "encrypted data transfer") (H04L OR H04W OR H01R) after:2010'))
+    # --- Dimenzija 2: Enkripcija / sigurnost ---
+    ph2 = best_phrase(encrypt_kws, 2)
+    queries.append(("encryption",
+        f'{ph2} {cpc_security} after:2010'))
 
-    # --- Dimenzija 3: IoT sensor connectivity ---
-    iot_kws = [kw for kw in specific_phrases if any(w in kw.lower() for w in ["iot", "sensor", "telematics", "gateway", "cloud"])]
-    ph3 = f'"{iot_kws[0]}"' if iot_kws else '"IoT sensor"'
-    queries.append(("iot_sensors", f'({ph3} OR "sensor network") {cpc3} after:2012'))
+    # --- Dimenzija 3: IoT / sensor connectivity ---
+    ph3 = best_phrase(iot_kws, 3)
+    queries.append(("iot_sensors",
+        f'{ph3} {cpc3} after:2012'))
 
-    # --- Dimenzija 4: Automotive / vehicle domain ---
-    auto_kws = [kw for kw in specific_phrases if any(w in kw.lower() for w in ["automotive", "vehicle", "car", "obd", "can bus", "v2x"])]
-    ph4 = f'"{auto_kws[0]}"' if auto_kws else '"automotive wireless"'
-    queries.append(("automotive", f'({ph4} OR "vehicle connectivity") (H04W OR B60R OR H04L) after:2010'))
+    # --- Dimenzija 4: Automotive / vehicle ---
+    ph4 = best_phrase(auto_kws, 4)
+    queries.append(("automotive",
+        f'{ph4} {cpc_auto} after:2010'))
 
     # --- Dimenzija 5: High-speed + security kombinacija ---
-    hs_kws = [kw for kw in specific_phrases if any(w in kw.lower() for w in ["high-speed", "high speed", "fast", "gbps", "mbps", "bandwidth"])]
-    ph5 = f'"{hs_kws[0]}"' if hs_kws else '"high-speed data"'
-    ph5b = f'"{enc_kws[0]}"' if enc_kws else '"secure wireless"'
-    queries.append(("highspeed_secure", f'({ph5} OR {ph5b}) (H01R OR H04L OR H04W) after:2010'))
+    ph5a = best_phrase(highspeed_kws, 5)
+    ph5b = best_phrase(encrypt_kws,   2)
+    queries.append(("highspeed_secure",
+        f'({ph5a} OR {ph5b}) {cpc3} after:2010'))
+
+    for label, q in queries:
+        print(f"[GooglePatents] Query [{label}]: {q[:120]}")
 
     return queries
 
 
 def _fetch_single_query(api_key: str, query: str, label: str) -> List[Dict[str, Any]]:
-    """Izvršava jedan Google Patents API poziv i vraća normalizirane rezultate."""
-    params = {
-        "engine": "google_patents",
-        "q": query,
-        "api_key": api_key,
-        "num": 100,
-        "patents": "true",
-        "scholar": "false",
-    }
-    try:
-        resp = httpx.get(SERPAPI_URL, params=params, timeout=30.0)
-        if resp.status_code == 401:
-            raise RuntimeError("SERPAPI_KEY je nevažeći!")
-        if resp.status_code == 429:
-            print(f"[GooglePatents:{label}] Rate limit — čekam 5s...")
-            time.sleep(5)
-            return []
-        resp.raise_for_status()
-        data = resp.json()
-        if "error" in data:
-            print(f"[GooglePatents:{label}] API error: {data['error']}")
-            return []
-        organic = data.get("organic_results", [])
-        results = [_normalize_result(r) for r in organic if not r.get("is_scholar", False)]
-        print(f"[GooglePatents:{label}] {len(results)} patenata | query: {query[:80]}")
-        return results
-    except httpx.TimeoutException:
-        print(f"[GooglePatents:{label}] Timeout")
-        return []
-    except Exception as e:
-        print(f"[GooglePatents:{label}] Greška: {type(e).__name__}: {e}")
-        return []
+    """Izvršava 3 stranice Google Patents API poziva i vraća normalizirane rezultate."""
+    all_results: List[Dict[str, Any]] = []
+
+    for page in range(1, 3):  # stranice 1 i 2 (2 × 100 = 200 po queriju)
+        params = {
+            "engine": "google_patents",
+            "q": query,
+            "api_key": api_key,
+            "num": 100,
+            "page": page,
+            "patents": "true",
+            "scholar": "false",
+        }
+        try:
+            resp = httpx.get(SERPAPI_URL, params=params, timeout=30.0)
+            if resp.status_code == 401:
+                raise RuntimeError("SERPAPI_KEY je nevažeći!")
+            if resp.status_code == 429:
+                print(f"[GooglePatents:{label}] Rate limit stranica {page} — čekam 5s...")
+                time.sleep(5)
+                break
+            resp.raise_for_status()
+            data = resp.json()
+            if "error" in data:
+                print(f"[GooglePatents:{label}] API error: {data['error']}")
+                break
+            organic = data.get("organic_results", [])
+            if not organic:
+                break  # nema više rezultata
+            batch = [_normalize_result(r) for r in organic if not r.get("is_scholar", False)]
+            all_results.extend(batch)
+            print(f"[GooglePatents:{label}] str.{page}: {len(batch)} patenata | ukupno: {len(all_results)}")
+            if len(batch) < 100:
+                break  # zadnja stranica
+            time.sleep(0.2)  # kratka pauza između stranica
+        except httpx.TimeoutException:
+            print(f"[GooglePatents:{label}] Timeout stranica {page}")
+            break
+        except Exception as e:
+            print(f"[GooglePatents:{label}] Greška: {type(e).__name__}: {e}")
+            break
+
+    return all_results
 
 
 def search_google_patents_comprehensive(
     keywords: List[str],
     cpc_classes: List[str],
+    keyword_variants: Dict[str, List[str]] = {},
+    search_queries: List[Dict[str, str]] = [],
 ) -> List[Dict[str, Any]]:
     """
-    Sveobuhvatna pretraga — 5 targeted querija koji pokrivaju sve dimenzije izuma.
-
-    Svaki query targetira drugu dimenziju:
-      1. Fizički konektor + wireless
-      2. Enkripcija + data transfer
-      3. IoT sensor connectivity
-      4. Automotive/vehicle wireless
-      5. High-speed + security
-
-    Rezultati se agregiraju, deduplikuju i vraćaju kao jedinstven skup.
-    ~300-400 unique patenata → top 100 po keyword relevantnosti ide AI-u.
-
-    Troši 5 SerpApi kredita po pretrazi.
-    Free tier (250/mj) → ~50 pretraga/mj.
+    Sveobuhvatna pretraga — koristi querije koje je AI generirao za konkretni opis.
+    Svaki query = 3 stranice × 100 = 300 patenata. 5 querija = do 1500 kandidata.
+    Nema hardkodiranih dimenzija — AI odlučuje što je relevantno za svaki izum.
     """
     api_key = _get_api_key()
-    multi_queries = _build_multi_queries(keywords, cpc_classes)
+
+    # Ako AI nije vratio querije (fallback) — generiraj bazični query iz keywordova
+    if not search_queries and keywords:
+        variants = keyword_variants
+        fallback_queries = []
+        for i, kw in enumerate(keywords[:5]):
+            kw_variants = variants.get(kw, [])
+            phrases = [f'"{kw}"'] + [f'"{v}"' for v in kw_variants[:2]]
+            expr = f'({" OR ".join(phrases)})' if len(phrases) > 1 else phrases[0]
+            top_cpc = list(dict.fromkeys([c[:4] for c in cpc_classes]))
+            cpc_expr = f'({" OR ".join(top_cpc[:3])})' if top_cpc else ""
+            q = f'{expr} {cpc_expr}'.strip()
+            fallback_queries.append({"label": f"dim_{i+1}", "query": q})
+        search_queries = fallback_queries
+        print(f"[GooglePatents] Koristim fallback querije ({len(search_queries)})")
 
     all_results: List[Dict[str, Any]] = []
     seen_ids: set = set()
 
-    for label, query in multi_queries:
-        batch = _fetch_single_query(api_key, query, label)
+    results_per_query: Dict[str, List[Dict[str, Any]]] = {}
+
+    # Svih 5 querija paralelno — ~20s umjesto ~100s
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = {
+            executor.submit(_fetch_single_query, api_key, sq["query"], sq.get("label", f"q{i}")): sq
+            for i, sq in enumerate(search_queries) if sq.get("query")
+        }
+        for future in as_completed(futures):
+            sq = futures[future]
+            label = sq.get("label", "query")
+            try:
+                batch = future.result()
+                results_per_query[label] = batch
+                print(f"[GooglePatents] '{label}': {len(batch)} patenata")
+            except Exception as e:
+                print(f"[GooglePatents] '{label}' greška: {e}")
+                results_per_query[label] = []
+
+    # Deduplikacija u originalnom redoslijedu querija
+    for sq in search_queries:
+        label = sq.get("label", "query")
+        batch = results_per_query.get(label, [])
         added = 0
         for p in batch:
             pid = p.get("patent_id") or p.get("publication_number") or p.get("patent_title", "")
@@ -442,18 +482,18 @@ def search_google_patents_comprehensive(
                 all_results.append(p)
                 added += 1
         print(f"[GooglePatents] After '{label}': +{added} new, total={len(all_results)}")
-        time.sleep(0.3)  # kratka pauza između querija
 
     print(f"[GooglePatents] Ukupno unique patenata: {len(all_results)}")
     return all_results
 
-
 def search_google_patents_multi_page(
     keywords: List[str],
     cpc_classes: List[str],
+    keyword_variants: Dict[str, List[str]] = {},
+    search_queries: List[Dict[str, str]] = [],
     max_results: int = 100,
 ) -> List[Dict[str, Any]]:
-    """
-    Zadržano radi kompatibilnosti — koristi search_google_patents_comprehensive.
-    """
-    return search_google_patents_comprehensive(keywords, cpc_classes)
+    """Zadržano radi kompatibilnosti."""
+    return search_google_patents_comprehensive(
+        keywords, cpc_classes, keyword_variants, search_queries
+    )

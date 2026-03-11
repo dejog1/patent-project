@@ -231,7 +231,7 @@ export default function SearchResults({ results, onNewSearch }: Props) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         {[
           { label: "Patents Searched", value: results.total_found },
-          { label: "Similar (≥60%)", value: total },
+          { label: "Similar (≥75%)", value: total },
           { label: "Keywords Used", value: results.keywords.length },
           { label: "CPC Classes", value: results.cpc_classes.length },
         ].map((stat) => (
@@ -285,13 +285,13 @@ export default function SearchResults({ results, onNewSearch }: Props) {
           </p>
           <p className="text-sm mt-1">
             Nijedan od {results.total_found} analiziranih patenata nije dostigao
-            60% sličnosti s tvojom idejom.
+            75% sličnosti s tvojom idejom.
           </p>
         </div>
       ) : (
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-            🔴 Visoka sličnost (≥60%) — sortirano po sličnosti
+            🔴 Visoka sličnost (≥75%) — sortirano po sličnosti
           </h3>
           {results.similar_patents.map((patent, i) => (
             <PatentCard

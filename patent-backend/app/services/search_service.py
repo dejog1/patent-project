@@ -46,6 +46,8 @@ def run_patent_search(description: str, search_source: str = "google") -> Search
     keywords: List[str] = keywords_data.get("keywords", [])
     cpc_classes: List[str] = keywords_data.get("cpc_classes", [])
     search_summary: str = keywords_data.get("search_summary", "")
+    keyword_variants: dict = keywords_data.get("keyword_variants", {})
+    search_queries: list = keywords_data.get("search_queries", [])
 
     print(f"[SEARCH] Keywords: {keywords}")
     print(f"[SEARCH] CPC: {cpc_classes}")
@@ -56,7 +58,8 @@ def run_patent_search(description: str, search_source: str = "google") -> Search
     raw_patents = search_google_patents_multi_page(
         keywords=keywords,
         cpc_classes=cpc_classes,
-        max_results=100,  # 1 API poziv = 1 SerpApi kredit
+        keyword_variants=keyword_variants,
+        search_queries=search_queries,
     )
 
     print(f"[SEARCH] Google Patents: {len(raw_patents)} patenata | t={time.time()-t0:.1f}s")
@@ -79,18 +82,10 @@ def run_patent_search(description: str, search_source: str = "google") -> Search
             source="google",
         )
 
-    # --- Step 4: Quick score + AI analiza ---
-    def quick_score(p: Dict[str, Any]) -> int:
-        title = p.get("patent_title", "") or ""
-        abstract = p.get("patent_abstract", "") or ""
-        text = f"{title} {abstract}".lower()
-        return sum(1 for kw in keywords if kw.lower() in text)
-
-    unique_patents.sort(key=quick_score, reverse=True)
-
-    top_for_ai = unique_patents[:100]
-    print(f"[SEARCH] Sending top {len(top_for_ai)} to AI analysis | t={time.time()-t0:.1f}s")
-    ai_results = analyze_similarity(description, top_for_ai)
+    # --- Step 4: AI analiza svih patenata ---
+    # Nema quick_score filtera — AI analizira sve unique patente u batchevima
+    print(f"[SEARCH] Sending all {len(unique_patents)} to AI analysis | t={time.time()-t0:.1f}s")
+    ai_results = analyze_similarity(description, unique_patents)
     print(f"[SEARCH] AI done: {len(ai_results)} similar | t={time.time()-t0:.1f}s")
 
     # --- Step 5: Build response ---
