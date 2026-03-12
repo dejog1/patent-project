@@ -1,37 +1,76 @@
-from typing import List, Tuple
-import numpy as np  # type: ignore
+from typing import List, Tuple, Dict, Any
+import math
 
-from app.services.embedding_service import encode_texts
 
-def cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
+def cosine_similarity(a: List[float], b: List[float]) -> float:
     """
-    Compute cosine similarity between two 1D vectors.
-    If vectors are zero-length, return 0.0.
+    Jednostavna cosine similarity za dva vektora.
+    Pretpostavljamo da su već normalizirani (što radi embedding_service),
+    ali svejedno računamo generički.
     """
-    if np.linalg.norm(vec_a) == 0 or np.linalg.norm(vec_b) == 0:
+    if not a or not b or len(a) != len(b):
         return 0.0
-    return float(np.dot(vec_a, vec_b) / (np.linalg.norm(vec_a) * np.linalg.norm(vec_b)))
 
-def rank_candidates(
-    query_text: str,
-    candidate_texts: List[str],
-) -> List[Tuple[int, float]]:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+def label_similarity(score: float) -> str:
     """
-    Given a query text and list of candidate texts, compute cosine similarity
-    and return a list of (index, score) sorted by score descending.
+    Pragovi iz arhitekture:
+    - >= 0.80: HIGH
+    - >= 0.65: MODERATE
+    - >= 0.50: LOW
+    - < 0.50: IGNORED (obično filtriramo van)
     """
-    if not candidate_texts:
-        return []
+    if score >= 0.80:
+        return "HIGH"
+    if score >= 0.65:
+        return "MODERATE"
+    if score >= 0.50:
+        return "LOW"
+    return "IGNORED"
 
-    all_texts = [query_text] + candidate_texts
-    embeddings = encode_texts(all_texts)
-    query_emb = embeddings[0]
-    candidate_embs = embeddings[1:]
 
-    scores: List[Tuple[int, float]] = []
-    for idx, emb in enumerate(candidate_embs):
+def rank_patents_by_similarity(
+    query_emb: List[float],
+    patent_embeddings: List[Tuple[Any, List[float]]],
+    min_score: float = 0.50,
+) -> List[Dict[str, Any]]:
+    """
+    Ulaz:
+      - query_emb: embedding korisničkog upita
+      - patent_embeddings: lista (patent_id, embedding_list)
+    Izlaz:
+      - sortirana lista dictova sa score + label, filtrirana po min_score.
+    """
+    results: List[Dict[str, Any]] = []
+
+    for patent_id, emb in patent_embeddings:
         score = cosine_similarity(query_emb, emb)
-        scores.append((idx, score))
+        if score < min_score:
+            continue
+        label = label_similarity(score)
+        if label == "IGNORED":
+            continue
 
-    scores.sort(key=lambda x: x[1], reverse=True)
-    return scores
+        results.append(
+            {
+                "patent_id": patent_id,
+                "similarity_score": score,
+                "similarity_label": label,
+            }
+        )
+
+    # sort opadajuće po score
+    results.sort(key=lambda x: x["similarity_score"], reverse=True)
+    return results
+
+
+# Backwards compatible alias – stari kod još može zvati rank_candidates
+def rank_candidates(*args, **kwargs):
+    return rank_patents_by_similarity(*args, **kwargs)
